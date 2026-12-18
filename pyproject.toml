@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "liveopt-dsh-sidecar"
-version = "0.2.6"
-description = "Isolated MCP sidecar for the lanchou application"
+version = "0.3.0"
+description = "Isolated MCP sidecar for the MAPLE Harness application"
 requires-python = ">=3.10"
 dependencies = [
   "liveopt==0.1.0",
@@ -32,7 +32,7 @@ where = ["src"]
 include = ["liveopt_dsh*"]
 
 [tool.setuptools.package-data]
-liveopt_dsh = ["assets/*.png", "assets/explorer/*"]
+liveopt_dsh = ["assets/*.png", "assets/*.xlsx", "assets/explorer/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

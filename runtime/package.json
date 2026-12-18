@@ -1,8 +1,13 @@
 {
   "name": "maple-harness-runtime",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "private": true,
   "packageManager": "pnpm@11.28.5",
-  "engines": { "node": "^22.19.0 || >=24.0.0" },
-  "dependencies": { "@deepseek-ai/dsh": "0.2.1-rc.2" }
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.1-rc.2"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
 }

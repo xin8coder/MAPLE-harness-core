@@ -827,7 +827,7 @@ class LiveOptService:
             return self.client_factory(provider=provider, model=model, api_key=None, base_url=None)
         api_key = load_deepseek_api_key()
         if not api_key:
-            raise ValueError("DeepSeek API key is not configured; add it in lanchou Settings")
+            raise ValueError("DeepSeek API key is not configured; add it in MAPLE Harness Settings")
         return create_llm_client(model=model, provider=provider, api_key=api_key)
 
     def _load_public_context(

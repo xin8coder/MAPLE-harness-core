@@ -42,7 +42,7 @@ jobs:
         run: |
           .test-runtime/runtime/venv/bin/pip install pytest
           .test-runtime/runtime/venv/bin/python -m pytest -q
-          node --test tests/*.test.mjs tests/*.test.cjs desktop/tests/*.test.cjs
+          node --test tests/*.test.mjs tests/*.test.cjs
       - if: runner.os == 'Windows'
         shell: powershell
         run: |

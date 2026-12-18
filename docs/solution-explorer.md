@@ -32,7 +32,7 @@ current English/Chinese setting and can change language independently.
 
 ## API
 
-Relative to the sidecar (under `/liveopt-api` in the intranet deployment):
+Relative to the sidecar (under the same-origin `/liveopt-api` route in the browser):
 
 - `GET /explorer/?session=<id>&turn=<n>&lang=zh`
 - `GET /solution-options/<id>?turn=<n>`
@@ -40,5 +40,5 @@ Relative to the sidecar (under `/liveopt-api` in the intranet deployment):
 
 Finite feasible candidates only may be saved. Candidate identity is stable
 within the saved turn. No external CDN is required. ECharts and Lucide are
-vendored with license notices. The application and local desktop wrapper are
-separate from the paper's experiment code.
+vendored with license notices. The application is separate from the paper's
+experiment code.

@@ -10,7 +10,7 @@ const words = {
   higher:["越高越好","Higher is better"],style_satisfaction:["该款满意度（分）","Style satisfaction"],
   satisfaction:["总体满意度（分）","Overall satisfaction"],partner_cost:["外协费用（元）","Outsourcing (CNY)"],
   overtime_cost:["加班费用（元）","Overtime (CNY)"],
-  brand: ["澜筹", "lanchou"],
+  brand: ["MAPLE Harness", "MAPLE Harness"],
   explorer: ["方案选择", "Solution explorer"],
   initial: ["初始方案", "Initial plans"],
   updated: ["调整", "Update"],
@@ -1068,7 +1068,7 @@ function csvCell(value) {
   if (/^[=+@\-\t\r]/.test(text) && typeof value !== "number") text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';
 }
-$("brand").src = `${base}/brand/lanchou-logo.png`;
+$("brand").src = `${base}/brand/maple-logo.png`;
 $("favicon").href = $("brand").src;
 $("turn").onchange = () => {
   const stage = scenario(data)?.stage
@@ -1130,7 +1130,7 @@ $("save").onclick = async () => {
       $("preferred").textContent = preference.label;
       $("save-status").textContent = preference.label + ' · ' + tr("saved");
       try{
-        const channel=new BroadcastChannel("lanchou-preference")
+        const channel=new BroadcastChannel("maple-preference")
         channel.postMessage({sessionId:session,turn})
         channel.close()
       }catch{}

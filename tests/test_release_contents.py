@@ -12,7 +12,7 @@ spec.loader.exec_module(release_contents)
 
 
 def check_content(tmp_path, filename, content):
-    (tmp_path / 'LICENSE').write_text('Copyright (c) 2026 Anonymous Authors\n')
+    (tmp_path / 'LICENSE').write_text('Required Notice: Copyright (c) 2026 Anonymous Authors\n')
     path = tmp_path / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content)

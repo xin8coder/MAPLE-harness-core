@@ -1,5 +1,8 @@
 # DSH Upgrade: 0.2.1-rc.2
 
+> Historical record of the DSH migration. The remote desktop client and intranet
+> deployment it mentions were removed in v0.3.0.
+
 ## Scope
 
 This branch updates the standalone application, not the paper's implementation
@@ -24,7 +27,7 @@ checkout and is not a claim about reproducing research results under a new model
 | HTTP | Same-origin uploads/results behind official DSH pairing and origin checks. |
 | Assets | Include explorer HTML/JS/CSS and license notices in installed wheels. |
 | Model | Use the current official `deepseek-flash` route, with Pro disabled. |
-| Desktop | Accept official launch links and package a remote client. |
+| Desktop | Accept official launch links and package a remote client (removed in v0.3.0). |
 | Installation | One launcher, pinned dependencies, isolated home and service. |
 
 An actual fresh-profile startup, authenticated upload, installed explorer assets,

@@ -1,4 +1,4 @@
-# lanchou User Guide
+# MAPLE Harness User Guide
 
 [Download](https://github.com/xin8coder/MAPLE-harness-core/releases/latest) | [中文指南](user-guide.zh-CN.md) | [README](../README.md)
 
@@ -11,16 +11,14 @@ downloads dependencies; later launches reuse them.
 
 The browser opens the application automatically. Keep the launcher terminal open.
 If no browser opens, copy the complete launch link from the terminal into a
-browser on the same machine. A headless remote host needs SSH forwarding or
-[intranet deployment](operations.md#intranet-and-background-deployment).
-
-Do not use a remote desktop-client package to install a local backend. The
-recommended source packages include both the browser application and optimizer.
+browser on the same machine. A host without a desktop needs SSH port forwarding.
+There is no account or login page: the launch link pairs your browser with the
+local application, which listens on `127.0.0.1` only.
 
 ## 2. Configure the API Key
 
-Open **Settings → lanchou**, save your DeepSeek API key, and set the default
-iteration budget if needed. The default is **100**. All application roles use
+Open **Settings → MAPLE Harness**, save your DeepSeek API key, and set the default
+iteration budget if needed. The default is **1200**. All application roles use
 `deepseek-flash`. Model calls are charged to your provider account; local numerical
 search is separate. Downloads, package installation, and the recorded online demo
 do not require a model key.

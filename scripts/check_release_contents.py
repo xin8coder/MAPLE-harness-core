@@ -18,6 +18,8 @@ PUBLIC_LINK_DOCUMENTS = {
     'docs/releases/v0.2.3.md',
     'docs/releases/v0.2.4.md',
     'docs/releases/v0.2.5.md',
+    'docs/releases/v0.2.6.md',
+    'docs/releases/v0.3.0.md',
 }
 # Published installation guides intentionally link to the application and demo.
 PUBLIC_PRODUCT_URLS = re.compile(
@@ -54,8 +56,8 @@ def check_files(root, paths):
             if pattern.search(checked):
                 failures.append(f'{label}: {rel}')
     license_lines = (root / 'LICENSE').read_text().splitlines()
-    copyright_lines = [line for line in license_lines if line.startswith('Copyright ')]
-    if copyright_lines != ['Copyright (c) 2026 Anonymous Authors']:
+    copyright_lines = [line for line in license_lines if 'Copyright (' in line]
+    if copyright_lines != ['Required Notice: Copyright (c) 2026 Anonymous Authors']:
         failures.append('project license must retain anonymous attribution')
     if failures:
         raise SystemExit('\n'.join(failures))

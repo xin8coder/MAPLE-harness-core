@@ -18,7 +18,7 @@ from .store import StateStore, _checked_id
 
 
 APPROVAL_SECONDS = 15 * 60
-_ROUTE = ContextVar("lanchou_solver", default=("auto", "unknown"))
+_ROUTE = ContextVar("maple_solver", default=("auto", "unknown"))
 KINDS = {"linear", "nonlinear", "pareto", "unknown"}
 BUDGET_LIMITS = {"population_size": (2, 10_000), "generations": (1, 10_000)}
 

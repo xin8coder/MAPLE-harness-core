@@ -57,25 +57,6 @@ def test_local_start_keeps_runtime_state_outside_checkout():
     assert "KIMI_API_KEY=" not in start
 
 
-def test_intranet_deployment_keeps_dsh_on_loopback_and_private_network():
-    start = (PLUGIN_ROOT / "scripts/start_intranet.sh").read_text(encoding="utf-8")
-    caddyfile = (PLUGIN_ROOT / "intranet/Caddyfile").read_text(encoding="utf-8")
-    assert "LIVEOPT_DSH_HOST=127.0.0.1" in start
-    assert 'LIVEOPT_DSH_TRUSTED_HOST="${LIVEOPT_INTRANET_BIND}:${INTRANET_PORT}"' in start
-    assert "Refusing non-private intranet bind address" in start
-    assert "basic_auth" not in caddyfile
-    assert "tls internal" in caddyfile
-    assert "reverse_proxy 127.0.0.1" in caddyfile
-    assert "handle_path /liveopt-api/*" not in caddyfile
-    assert "LIVEOPT_DSH_PUBLIC_URL=" in start
-
-
-def test_container_public_workspace_is_read_only():
-    compose = (PLUGIN_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    assert "${LIVEOPT_WORKSPACE:-./public-data}:/workspace:ro" in compose
-    assert 'context: .' in compose
-
-
 def test_runtime_adapter_does_not_reference_paper_artifact_paths():
     forbidden = ("paper/", "scripts/experiments/", "release_artifacts/")
     for path in sorted((PLUGIN_ROOT / "src/liveopt_dsh").glob("*.py")):

@@ -13,7 +13,7 @@ from .app_settings import DEFAULT_POPULATION_SIZE
 from .service import LiveOptService
 
 
-server = MCPServer("lanchou")
+server = MCPServer("LiveOpt")
 _service: LiveOptService | None = None
 
 

@@ -1,4 +1,4 @@
-# lanchou Operations
+# MAPLE Harness Operations
 
 ## Supported installation
 
@@ -28,7 +28,7 @@ registry entries are added. Keep the launcher terminal open while using the app.
 Open the launch link printed by DSH. The default address uses port **3000**.
 The link pairs the browser with this installation using official DSH browser
 authentication. No username or password is needed. Do not publish the link or
-paste its token into an issue. Enter the DeepSeek API key in **lanchou Settings**.
+paste its token into an issue. Enter the DeepSeek API key in **MAPLE Harness Settings**.
 The host and all optimization agent roles use **`deepseek-flash`**, never Pro.
 Evolutionary search defaults to **100** iterations and remains configurable.
 
@@ -89,43 +89,17 @@ same-origin `/liveopt-api` route. The plugin applies official DSH connection and
 origin checks before forwarding to a loopback-only sidecar. It does not expose a
 second browser-facing port or bypass authentication in the reverse proxy.
 
-## Intranet and background deployment
+## Security boundary
 
-Keep DSH on loopback and use the provided HTTPS reverse proxy on a private IPv4
-address. The intranet bootstrap currently supports Linux x64:
+MAPLE Harness is a local, single-user application. DSH and the sidecar listen on
+`127.0.0.1` only, and the browser is paired through the launch link; there is no
+account or login page. Do not expose the ports on a network. To use it on a
+machine without a desktop, forward the port over SSH from your own computer.
 
-```bash
-./scripts/bootstrap_local.sh
-./scripts/bootstrap_intranet.sh
-./scripts/start_intranet.sh
-```
-
-The default private port is **3000**, with DSH on **127.0.0.1:3001**. A second
-installation must use different ports. Set `LIVEOPT_INTRANET_BIND` explicitly if
-automatic address detection is unsuitable. The launch link is stored in the
-installation's `logs/dsh-intranet.log`. Caddy uses a private CA under
-`MAPLE_HOME/caddy-data/caddy/pki/authorities/local/root.crt`; verify and import it
-on trusted clients. Do not disable certificate validation globally.
-
-Install a user service after the interactive deployment has passed testing:
-
-```bash
-./scripts/install_systemd_user.sh
-sudo loginctl enable-linger "$USER"
-systemctl --user status maple-intranet.service
-journalctl --user -u maple-intranet.service -f
-```
-
-This uses a new **maple-intranet.service**, leaving an existing
-`liveopt-intranet.service` unchanged. Proxy configuration is saved in
-`~/.config/maple-harness/service.env`. Override the config root with
-`LIVEOPT_CONFIG_ROOT` during installation.
-
-Generated Workbench slots execute Python with the server user's permissions.
-Deploy only to trusted users or use an isolation boundary suited to your threat
-model. A token protects access but does not sandbox generated code. Container
-metadata is included for standalone builds; local and intranet installation are
-the primary validated paths for this upgrade.
+Generated Workbench slots execute Python with your user's permissions. The launch
+token protects access but does not sandbox generated code, so use trusted data.
+Shared-server, login-gateway, container, and desktop-client deployments were
+removed in v0.3.0.
 
 ## Data, solving, and results
 
@@ -192,7 +166,7 @@ rather than copying only the best solution.
 ```bash
 python -m pip install -e vendor/liveopt-core -e . pytest
 python -m pytest -q
-node --test tests/*.test.mjs tests/*.test.cjs desktop/tests/*.test.cjs
+node --test tests/*.test.mjs tests/*.test.cjs
 python scripts/smoke_web.py
 PATH="$HOME/.local/share/maple-harness/bin:$PATH" ./scripts/smoke_dsh.sh
 ```

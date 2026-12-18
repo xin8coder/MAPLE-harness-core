@@ -35,7 +35,7 @@ _RESULT_PATH = re.compile(r"^/results/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$")
 _SOLUTION_PATH = re.compile(
     r"^/solution-sessions/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$"
 )
-_BRAND_PATH = re.compile(r"^/brand/((?:liveopt-mark-(?:64|256|512)|maple-logo|lanchou-logo)\.png)$")
+_BRAND_PATH = re.compile(r"^/brand/((?:liveopt-mark-(?:64|256|512)|maple-logo)\.png)$")
 _BRAND_DIR = Path(__file__).resolve().parent / "assets"
 _EXPLORER_DIR = _BRAND_DIR / "explorer"
 _OPTIONS_PATH = re.compile(r"^/solution-options/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$")
@@ -103,6 +103,9 @@ def make_handler(
                 "/examples/industry-opening-zh.xlsx", "/examples/industry-opening-en.xlsx",
                 "/examples/industry-coffee-zh.xlsx", "/examples/industry-coffee-en.xlsx",
                 "/examples/industry-hall-zh.xlsx", "/examples/industry-hall-en.xlsx",
+                "/examples/example-finance.xlsx", "/examples/example-finance-en.xlsx",
+                "/examples/example-garment.xlsx", "/examples/example-garment-en.xlsx",
+                "/examples/example-sale.xlsx", "/examples/example-sale-en.xlsx",
             ):
                 asset = Path(__file__).parent / "assets" / path.rsplit("/", 1)[1]
                 if not asset.is_file():

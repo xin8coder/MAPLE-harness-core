@@ -86,7 +86,7 @@ class JobManager:
             else:
                 self._pending[job.job_id] = (request, operation)
                 if self._monitor is None or not self._monitor.is_alive():
-                    self._monitor = threading.Thread(target=self._watch_decisions, daemon=True, name="lanchou-confirmation")
+                    self._monitor = threading.Thread(target=self._watch_decisions, daemon=True, name="maple-confirmation")
                     self._monitor.start()
             return job
 

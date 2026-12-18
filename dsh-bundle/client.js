@@ -606,23 +606,21 @@ window.__ModuleLoader__.load({
       "Configured ({key})": "已配置（{key}）",
       "Solutions": "方案",
       "Refresh": "刷新",
-      "lanchou": "澜筹",
-      "lanchou · General-purpose operations research agent": "澜筹·通用运筹智能体",
-      "General-purpose operations research agent": "通用运筹智能体",
-      "About lanchou": "关于澜筹",
+      "MAPLE Harness": "MAPLE Harness",
+      "About MAPLE Harness": "关于 MAPLE Harness",
       "Close About dialog": "关闭关于窗口",
-      "lanchou Settings": "澜筹设置",
+      "MAPLE Harness Settings": "MAPLE Harness 设置",
       "Language": "语言",
       "Application": "应用",
       "Algorithm": "优化算法",
-      "This account uses its own DeepSeek API key. Open More → Settings → lanchou Settings to add it before your first task.": "此账号使用你自己的 DeepSeek API 密钥。开始第一个任务前，请在「更多 → 设置 → 澜筹设置」中填写。",
+      "This account uses its own DeepSeek API key. Open More → Settings → MAPLE Harness Settings to add it before your first task.": "此账号使用你自己的 DeepSeek API 密钥。开始第一个任务前，请在「更多 → 设置 → MAPLE Harness 设置」中填写。",
       "Get a key": "获取密钥",
       "Dismiss": "关闭",
       "Host": "宿主",
       "Attribution": "致谢",
       "Memory-Augmented Planning with Language and Evolution": "融合语言、进化与记忆的优化规划",
       "Built on the MIT-licensed DeepSeek Harness": "基于 MIT 许可的 DeepSeek Harness",
-      "lanchou turns public problem descriptions and data into exact or evolutionary optimization workflows, then adapts accepted state and search archives across natural-language updates.": "澜筹基于 MAPLE 算法，将需求和数据转化为优化任务，并根据后续需求更新方案。",
+      "MAPLE Harness turns public problem descriptions and data into exact or evolutionary optimization workflows, then adapts accepted state and search archives across natural-language updates.": "MAPLE Harness 基于 MAPLE 算法，将需求和数据转化为优化任务，并根据后续需求更新方案。",
       "Queued": "排队中",
       "Starting": "正在启动",
       "Building TSS Workbench": "正在把需求和约束转成优化模型",
@@ -636,9 +634,9 @@ window.__ModuleLoader__.load({
       "Failed": "失败",
       "Interrupted": "已中断",
       "Cancelled": "已取消",
-      "lanchou job": "澜筹任务",
-      "lanchou result": "澜筹结果",
-      "lanchou progress": "澜筹进度",
+      "MAPLE Harness job": "MAPLE Harness 任务",
+      "MAPLE Harness result": "MAPLE Harness 结果",
+      "MAPLE Harness progress": "MAPLE Harness 进度",
       "Full": "全量重启",
       "Warm": "热启动",
       "Transfer": "种群迁移",
@@ -652,7 +650,7 @@ window.__ModuleLoader__.load({
       "Population": "种群",
       "Submitted": "已提交",
       "Submitting": "正在提交",
-      "lanchou data": "澜筹数据",
+      "MAPLE Harness data": "MAPLE Harness 数据",
       "Prepared": "已准备",
       "Preparing public tables": "正在准备数据表",
       "Tables": "数据表",
@@ -675,13 +673,13 @@ window.__ModuleLoader__.load({
       "Band: population range": "色带：种群范围",
       "Plot shows objectives 1 and 2; all objectives are exported.": "图中展示目标 1 和 2，导出文件包含全部目标。",
       "Loading accepted result...": "正在加载结果…",
-      "lanchou output": "澜筹输出",
+      "MAPLE Harness output": "MAPLE Harness 输出",
       "Objective evolution": "各目标迭代曲线",
       "Final population and Pareto set": "最终种群与帕累托解集",
       "Solution set": "归档方案",
       "Saving settings...": "正在保存设置…",
       "Settings saved. New optimization jobs use these values.": "设置已保存。",
-      "lanchou uses one application mode, the DeepSeek Flash model, and a fixed light appearance.": "澜筹",
+      "MAPLE Harness uses one application mode, the DeepSeek Flash model, and a fixed light appearance.": "MAPLE Harness",
       "API": "API",
       "DeepSeek API key": "DeepSeek API 密钥",
       "Enter API key": "输入 API 密钥",
@@ -717,7 +715,7 @@ window.__ModuleLoader__.load({
       "Patch and validation summary": "补丁与验证摘要",
       "Representative solution": "代表性方案",
       "Loading optimization history...": "正在加载优化历史…",
-      "This conversation has no lanchou solution history yet.": "当前会话暂无澜筹优化记录。",
+      "This conversation has no MAPLE Harness solution history yet.": "当前会话暂无 MAPLE Harness 优化记录。",
       "Attach optimization documents": "添加优化文档",
       "Interface and agent replies": "界面与智能体回复",
       "Downloading...": "正在下载…",
@@ -736,7 +734,7 @@ window.__ModuleLoader__.load({
       "Describe the need in plain words": "用大白话说需求",
       "Say what to decide, what should improve and which rules must hold. No formulas needed.": "写清要决定什么、希望什么更好、哪些规则不能违反，不用写公式。",
       "Confirm, then solve": "确认后开始求解",
-      "lanchou first confirms the data and the model, then calls the solver for a set of plans to choose from.": "澜筹先确认数据和建模方式，再调用求解器给出一组可选方案。",
+      "MAPLE Harness first confirms the data and the model, then calls the solver for a set of plans to choose from.": "MAPLE Harness 先确认数据和建模方式，再调用求解器给出一组可选方案。",
       "Compare and pick a plan": "比较并挑选方案",
       "Click points on the Pareto chart in the Solutions view, check the details, and download CSV/JSON.": "在「方案」视图的帕累托图上点选，查看明细，下载 CSV/JSON。",
       "Requirements changed? Just say so": "需求变了直接说",
@@ -772,7 +770,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const LIVEOPT_APP_VERSION = '0.2.6'
+    const LIVEOPT_APP_VERSION = '0.3.0'
     const LIVEOPT_HOST_VERSION = '0.2.1-rc.2'
 
     function liveOptAssetUrl(filename) {
@@ -794,16 +792,16 @@ window.__ModuleLoader__.load({
             ...options,
           })
           const payload = await response.json().catch(() => null)
-          if (!response.ok) throw Object.assign(new Error(payload?.error || `lanchou request failed (${response.status})`),{status:response.status})
+          if (!response.ok) throw Object.assign(new Error(payload?.error || `MAPLE Harness request failed (${response.status})`),{status:response.status})
           if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-            throw new Error('lanchou endpoint did not return a JSON object')
+            throw new Error('MAPLE Harness endpoint did not return a JSON object')
           }
           return payload
         } catch (error) {
           lastError = error
         }
       }
-      throw lastError || new Error('lanchou application service is unavailable')
+      throw lastError || new Error('MAPLE Harness application service is unavailable')
     }
 
     function liveOptDownloadEndpoints(url) {
@@ -1004,8 +1002,8 @@ window.__ModuleLoader__.load({
       const enforceTitle = () => {
         const current = document.title.trim()
         const branded = current
-          ? current.replace(/(?:DeepSeek Harness|LiveOpt Harness|MAPLE Harness|lanchou(?: · General-purpose operations research agent)?|澜筹(?:·通用运筹智能体)?)$/u, t('lanchou · General-purpose operations research agent'))
-          : t('lanchou · General-purpose operations research agent')
+          ? current.replace(/(?:DeepSeek Harness|LiveOpt Harness|MAPLE Harness|lanchou(?: · General-purpose operations research agent)?|\u6f9c\u7b79(?:\u00b7\u901a\u7528\u8fd0\u7b79\u667a\u80fd\u4f53)?)$/u, t('MAPLE Harness'))
+          : t('MAPLE Harness')
         if (document.title !== branded) document.title = branded
       }
       enforceTitle()
@@ -1015,7 +1013,7 @@ window.__ModuleLoader__.load({
       icon.type = 'image/png'
       icon.sizes = '64x64'
       icon.dataset.liveoptBrand = 'icon'
-      icon.href = `${liveOptAssetUrl('lanchou-logo.png')}?brand=lanchou-v2`
+      icon.href = `${liveOptAssetUrl('maple-logo.png')}?brand=maple-v3`
       document.head.appendChild(icon)
       const observer = new MutationObserver(enforceTitle)
       observer.observe(document.head, { childList: true, characterData: true, subtree: true })
@@ -1034,7 +1032,7 @@ window.__ModuleLoader__.load({
           const text = node.nodeValue?.trim()
           if (text === 'Into the Unknown' || text === '探索未至之境' || brandedNodes.has(node)) {
             brandedNodes.add(node)
-            if (text !== t('lanchou')) node.nodeValue = t('lanchou')
+            if (text !== t('MAPLE Harness')) node.nodeValue = t('MAPLE Harness')
           }
           if (text === 'Preview' || text === '预览版') {
             const badge = node.parentElement
@@ -1064,7 +1062,7 @@ window.__ModuleLoader__.load({
     function LiveOptBrandMark({ size = 24, className = '' }) {
       return React.createElement('img', {
         className: `liveopt-brand-mark ${className}`.trim(),
-        src: liveOptAssetUrl('lanchou-logo.png'),
+        src: liveOptAssetUrl('maple-logo.png'),
         width: size,
         height: size,
         alt: '',
@@ -1073,7 +1071,7 @@ window.__ModuleLoader__.load({
     }
 
     function LiveOptBrandName() {
-      return React.createElement('span', { className: 'liveopt-brand-name' }, t('lanchou'))
+      return React.createElement('span', { className: 'liveopt-brand-name' }, t('MAPLE Harness'))
     }
 
     function LiveOptAbout({ wide }) {
@@ -1089,12 +1087,12 @@ window.__ModuleLoader__.load({
           type: 'button',
           className: 'liveopt-about-trigger',
           'data-wide': String(Boolean(wide)),
-          'aria-label': t('About lanchou'),
-          title: t('About lanchou'),
+          'aria-label': t('About MAPLE Harness'),
+          title: t('About MAPLE Harness'),
           onClick: () => setOpen(true),
         },
         React.createElement('span', { className: 'liveopt-about-icon', 'aria-hidden': true }, 'i'),
-        wide ? React.createElement('span', null, t('About lanchou')) : null),
+        wide ? React.createElement('span', null, t('About MAPLE Harness')) : null),
         open ? React.createElement('div', {
           className: 'liveopt-about-overlay',
           role: 'presentation',
@@ -1108,8 +1106,8 @@ window.__ModuleLoader__.load({
         React.createElement('div', { className: 'liveopt-about-head' },
           React.createElement(LiveOptBrandMark, { size: 48 }),
           React.createElement('div', null,
-            React.createElement('div', { id: 'liveopt-about-title', className: 'liveopt-about-heading' }, t('lanchou')),
-            React.createElement('div', { className: 'liveopt-about-subtitle' }, t('General-purpose operations research agent'))),
+            React.createElement('div', { id: 'liveopt-about-title', className: 'liveopt-about-heading' }, t('MAPLE Harness')),
+            React.createElement('div', { className: 'liveopt-about-subtitle' }, t('MAPLE Harness'))),
           React.createElement('button', {
             type: 'button',
             className: 'liveopt-about-close',
@@ -1117,9 +1115,9 @@ window.__ModuleLoader__.load({
             onClick: () => setOpen(false),
           }, '\u00d7')),
         React.createElement('p', { className: 'liveopt-about-copy' },
-          t('lanchou turns public problem descriptions and data into exact or evolutionary optimization workflows, then adapts accepted state and search archives across natural-language updates.')),
+          t('MAPLE Harness turns public problem descriptions and data into exact or evolutionary optimization workflows, then adapts accepted state and search archives across natural-language updates.')),
         React.createElement('dl', { className: 'liveopt-about-meta' },
-          React.createElement('dt', null, t('Application')), React.createElement('dd', null, `${t('lanchou')} ${LIVEOPT_APP_VERSION}`),
+          React.createElement('dt', null, t('Application')), React.createElement('dd', null, `${t('MAPLE Harness')} ${LIVEOPT_APP_VERSION}`),
           React.createElement('dt', null, t('Algorithm')), React.createElement('dd', null, 'MAPLE'),
           React.createElement('dt', null, t('Host')), React.createElement('dd', null, `DeepSeek Harness ${LIVEOPT_HOST_VERSION}`),
           React.createElement('dt', null, t('Attribution')), React.createElement('dd', null,
@@ -1171,7 +1169,7 @@ window.__ModuleLoader__.load({
         interrupted: t('Interrupted'),
         cancelled: t('Cancelled'),
       }
-      return labels[phase] || phase || t('lanchou job')
+      return labels[phase] || phase || t('MAPLE Harness job')
     }
 
     function formatElapsed(seconds) {
@@ -1678,7 +1676,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
         info.executed_generations?h('span',null,local('迭代 ','Generations ')+fmtValue(info.executed_generations)+local(' 代','')):null)
     }
 
-    const RESUME_KEY='lanchou.pending.tab.v1'
+    const RESUME_KEY='maple.pending.tab.v1'
     let openConversation=null
     function usePendingRecovery(){
       const [pending,resume]=React.useState(()=>{
@@ -1933,7 +1931,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       const [point,setPoint]=React.useState(null)
       if(!job.frames?.length)return null
       return h(React.Fragment,null,h(FrontPlot,{job,expand:()=>setOpen(true)}),
-        open?h(FocusDialog,{title:local('澜筹 · 求解过程','lanchou · Search'),onClose:()=>setOpen(false)},
+        open?h(FocusDialog,{title:local('MAPLE Harness · 求解过程','MAPLE Harness · Search'),onClose:()=>setOpen(false)},
           h(FrontPlot,{job,onPoint:setPoint}),job.status==='succeeded'?h('div',{className:'maple-decision'},h(ExplorerLink,{sessionId:job.session_id,turn:job.progress?.turn||0,point})):null):null)
     }
 
@@ -2133,7 +2131,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
           local('复用初排中的可行方案作为起点，最多占新种群的一半。','Seed up to half of the population with feasible initial plans.')):null,
         h(StrategyPanel,{key:stage,offer,busy,error,onDecide:decision})):null
       const reused=job?.progress?.reused_solution_count||0
-      return h(FocusDialog,{title:finance?local('跨境店主闲钱配置','Seller portfolio'):local('澜筹 · 服装电商大促','lanchou · Apparel flash sale'),onClose:()=>{if(!busy)onClose()},className:planning?'lc-trial-plan':''},
+      return h(FocusDialog,{title:finance?local('跨境店主闲钱配置','Seller portfolio'):local('MAPLE Harness · 服装电商大促','MAPLE Harness · Apparel flash sale'),onClose:()=>{if(!busy)onClose()},className:planning?'lc-trial-plan':''},
         h('div',{className:'lc-line lc-toolbar'},labels.map((text,i)=>
           h('button',{key:i,type:'button',disabled:running,'aria-pressed':stage===i,onClick:()=>{
             if(i!==stage){ref.stage=i;setStage(i);pick(null);edit(false);setError('')}
@@ -2186,7 +2184,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       const total = Number(progress.total_generations)
       const hasGeneration = Number.isFinite(generation) && Number.isFinite(total) && total > 0
       const percent = hasGeneration ? Math.max(0, Math.min(100, Number(progress.percent) || generation * 100 / total)) : 0
-      const title = status === 'succeeded' ? t('lanchou result') : t('lanchou progress')
+      const title = status === 'succeeded' ? t('MAPLE Harness result') : t('MAPLE Harness progress')
       let message = progress.message || (settled && !payload ? textResult(block).split('\n')[0] : '')
       if (phase === 'restart_selected' && Number.isFinite(Number(progress.reused_solution_count))) {
         const count = progress.reused_solution_count
@@ -2253,7 +2251,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       return React.createElement('section', { className: 'liveopt-card' },
         React.createElement('div', { className: 'liveopt-head' },
           React.createElement('span', { className: 'liveopt-dot', 'data-state': 'queued' }),
-          React.createElement('span', { className: 'liveopt-title' }, t('lanchou job')),
+          React.createElement('span', { className: 'liveopt-title' }, t('MAPLE Harness job')),
           React.createElement('span', { className: 'liveopt-phase' }, payload ? t('Submitted') : t('Submitting')),
         ),
       )
@@ -2269,7 +2267,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       return React.createElement('section', { className: 'liveopt-card' },
         React.createElement('div', { className: 'liveopt-head' },
           React.createElement('span', { className: 'liveopt-dot' }),
-          React.createElement('span', { className: 'liveopt-title' }, t('lanchou data')),
+          React.createElement('span', { className: 'liveopt-title' }, t('MAPLE Harness data')),
           React.createElement('span', { className: 'liveopt-phase' }, payload ? t('Prepared') : t('Preparing public tables')),
         ),
         payload ? React.createElement('div', { className: 'liveopt-metrics' },
@@ -2516,13 +2514,13 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
     const GUIDE_STEPS = [
       ['Pick an example or upload data', 'Click an example below to fill it in, or use “+ Document” at the bottom left of the input box to upload your own Excel/CSV.'],
       ['Describe the need in plain words', 'Say what to decide, what should improve and which rules must hold. No formulas needed.'],
-      ['Confirm, then solve', 'lanchou first confirms the data and the model, then calls the solver for a set of plans to choose from.'],
+      ['Confirm, then solve', 'MAPLE Harness first confirms the data and the model, then calls the solver for a set of plans to choose from.'],
       ['Compare and pick a plan', 'Click points on the Pareto chart in the Solutions view, check the details, and download CSV/JSON.'],
       ['Requirements changed? Just say so', 'Describe the change in the same conversation; earlier solutions are reused for a fast update, and old and new plans are both kept.'],
     ]
 
     function exampleAsset(copy) {
-      return /^(redispatch|industry)-/.test(copy.asset) ? '/liveopt-api/examples/'+copy.asset : '/maple-login/assets/'+copy.asset+'?v=2'
+      return '/liveopt-api/examples/'+copy.asset
     }
 
     async function uploadExampleWorkbook(copy) {
@@ -2941,7 +2939,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
         setValue(null)
         if(!sessionId||!Number.isInteger(turn)||turn<0)return
         const controller=new AbortController()
-        const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('lanchou-preference'):null
+        const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('maple-preference'):null
         let current=0,visible=false
         const check=()=>{
           const call=++current
@@ -3143,7 +3141,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       }
 
       return React.createElement('form', { className: 'liveopt-settings', onSubmit: save },
-        React.createElement('h2', null, t('lanchou Settings')),
+        React.createElement('h2', null, t('MAPLE Harness Settings')),
         React.createElement('section', { className: 'liveopt-settings-group' },
           React.createElement('label', { className: 'liveopt-settings-field' },
             React.createElement('span', { className: 'liveopt-settings-label' }, t('Interface and agent replies')),
@@ -3371,7 +3369,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
           ),
           state.phase === 'error' ? React.createElement('div', { className: 'liveopt-solutions-empty' }, state.message) : null,
           state.phase === 'loading' && !timeline ? React.createElement('div', { className: 'liveopt-solutions-empty' }, t('Loading optimization history...')) : null,
-          !selected && state.phase !== 'loading' ? React.createElement('div', { className: 'liveopt-solutions-empty' }, t('This conversation has no lanchou solution history yet.')) : null,
+          !selected && state.phase !== 'loading' ? React.createElement('div', { className: 'liveopt-solutions-empty' }, t('This conversation has no MAPLE Harness solution history yet.')) : null,
           session ? React.createElement(React.Fragment, null,
             React.createElement('div', { className: 'liveopt-session-meta' },
               session.title ? React.createElement('span', {className:'lc-plan-title'}, session.title.replace(wirePattern,'$1')) : null,
@@ -3407,7 +3405,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
           // An identical bootstrap locale may still be replaced by an earlier session preference.
           localeService.setLocale(chosen)
         } catch (error) {
-          console.warn('lanchou: could not apply the sign-in language', error)
+          console.warn('MAPLE Harness: could not apply the sign-in language', error)
         }
       }
       return localeService.subscribe(() => {
@@ -3426,7 +3424,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       function paint() {
         banner.replaceChildren()
         const text = document.createElement('span')
-        text.textContent = t('This account uses its own DeepSeek API key. Open More → Settings → lanchou Settings to add it before your first task.')
+        text.textContent = t('This account uses its own DeepSeek API key. Open More → Settings → MAPLE Harness Settings to add it before your first task.')
         const link = document.createElement('a')
         link.href = 'https://platform.deepseek.com/api_keys'
         link.target = '_blank'
@@ -3458,19 +3456,11 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
       }, localized(component)))
     }
 
-    // Start-up problems are reported to the server log (signed-in sessions only, capped), so a
-    // failure in a browser we cannot test directly, such as phone Safari or an in-app browser,
-    // is visible instead of surfacing only as "entry did not activate".
+    // Start-up problems are logged to the browser console so a failing optional feature is
+    // visible instead of surfacing only as "entry did not activate".
     function reportClientError(where, error) {
       try {
-        console.error(`lanchou: ${where} failed`, error)
-        const detail = error instanceof Error
-          ? `${error.name}: ${error.message}\n${String(error.stack || '').slice(0, 1800)}`
-          : String(error)
-        const body = JSON.stringify({ where, detail, path: window.location.pathname, version: LIVEOPT_APP_VERSION })
-        const sent = typeof navigator.sendBeacon === 'function'
-          && navigator.sendBeacon('/maple-login/client-error', new Blob([body], { type: 'text/plain' }))
-        if (!sent) fetch('/maple-login/client-error', { method: 'POST', body, credentials: 'same-origin', keepalive: true }).catch(() => {})
+        console.error(`MAPLE Harness: ${where} failed`, error)
       } catch {
         // Reporting must never be the thing that breaks start-up.
       }
@@ -3505,7 +3495,7 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
         const current=()=>Object.values(scope.sessions.list.getSnapshot().byId).find(row=>row.retainedBy?.mainView>0)
         waitForWorkspaceReady=()=>{
           const active=current()
-          return active?scope.sessions.using(active.id,{source:'lanchouWorkspace'},()=>{}):null
+          return active?scope.sessions.using(active.id,{source:'mapleWorkspace'},()=>{}):null
         }
         openConversation=(id,manual)=>{
           const active=current()
@@ -3589,19 +3579,19 @@ function drawBands(host,bands,index,names,chosen,zh,dimensions=[0,1],frames=null
         name: 'sidebar.footer.action',
         id: 'liveopt-about',
         order: 90,
-        label: () => t('About lanchou'),
+        label: () => t('About MAPLE Harness'),
         locale: 'maple',
       }, localized(LiveOptAbout)))
       ctx.slots.inject('settings.section', () => ctx.slots.register({
         name: 'settings.section',
         id: 'liveopt',
         order: 0,
-        label: () => t('lanchou'),
+        label: () => t('MAPLE Harness'),
         locale: 'maple',
       }, localized(LiveOptSettings)))
       ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
         name: 'conversation.chat.turnTail',
-        id: 'lanchou-plan-outcome',
+        id: 'maple-plan-outcome',
         order: 40,
       }, localized(TurnOutcome)))
       ctx.slots.inject('conversation.view', () => ctx.slots.register({

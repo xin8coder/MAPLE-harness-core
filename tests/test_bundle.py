@@ -83,16 +83,15 @@ def test_bundle_registers_liveopt_progress_component():
     assert "sidebar.brand.name" in client
     assert "conversation.hero.brand.mark" in client
     assert "sidebar.footer.action" in client
-    assert "About lanchou" in client
+    assert "About MAPLE Harness" in client
     assert "Built on the MIT-licensed DeepSeek Harness" in client
     assert "const observer = new MutationObserver(enforceTitle)" in client
     assert "DeepSeek Harness|LiveOpt Harness|MAPLE Harness|lanchou" in client
-    assert '"lanchou · General-purpose operations research agent": "澜筹·通用运筹智能体"' in client
-    assert '"lanchou": "澜筹"' in client
+    assert '"MAPLE Harness": "MAPLE Harness"' in client
     assert "Memory-Augmented Planning with Language and Evolution" in client
     assert "/liveopt-api/brand/" in client
     assert "settings.section" in client
-    assert "lanchou Settings" in client
+    assert "MAPLE Harness Settings" in client
     assert "conversation.view" in client
     assert "id: 'solutions'" in client
     assert "label: () => t('Solutions')" in client
@@ -100,7 +99,7 @@ def test_bundle_registers_liveopt_progress_component():
     assert "liveopt:conversation-session:" in client
     assert "inferConversationLiveOptSession" in client
     assert "snapshot.views.get('chat')" in client
-    assert "This conversation has no lanchou solution history yet." in client
+    assert "This conversation has no MAPLE Harness solution history yet." in client
     assert "function downloadLiveOptArtifact(item)" in client
     assert "response.blob()" in client
     assert "URL.createObjectURL(blob)" in client
@@ -119,13 +118,12 @@ def test_liveopt_brand_assets_are_packaged_source_assets():
         assert asset.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 
-def test_lanchou_logo_is_a_packaged_transparent_png():
-    asset = BUNDLE.parents[0] / "src/liveopt_dsh/assets/lanchou-logo.png"
+def test_maple_logo_is_a_packaged_png():
+    asset = BUNDLE.parents[0] / "src/liveopt_dsh/assets/maple-logo.png"
     content = asset.read_bytes()
     assert content.startswith(b"\x89PNG\r\n\x1a\n")
-    assert int.from_bytes(content[16:20], "big") == 1024
-    assert int.from_bytes(content[20:24], "big") == 1024
-    assert content[25] == 6  # RGBA, including the generated transparent background.
+    width = int.from_bytes(content[16:20], "big")
+    assert width >= 512 and width == int.from_bytes(content[20:24], "big")
 
 
 def test_data_and_result_skills_use_compact_artifact_protocol():
