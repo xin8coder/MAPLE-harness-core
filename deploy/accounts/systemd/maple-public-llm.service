@@ -1,0 +1,20 @@
+[Unit]
+Description=MAPLE public demo: DeepSeek-only model proxy for the sandbox
+PartOf=maple-public.target
+
+[Service]
+Environment=MAPLE_PUBLIC_ROOT=%h/maple-public
+Type=simple
+EnvironmentFile=%h/maple-public/secrets/llm.env
+Environment=HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= ALL_PROXY= all_proxy=
+Environment=XDG_DATA_HOME=%h/maple-public/run/caddy-llm XDG_CONFIG_HOME=%h/maple-public/run/caddy-llm
+ExecStartPre=/bin/rm -f %h/maple-public/run/llm/llm.sock
+ExecStart=%h/.local/share/maple-harness/caddy/caddy run --config %h/maple-harness-core/deploy/accounts/conf/Caddyfile.llm --adapter caddyfile
+StandardOutput=append:%h/maple-public/logs/llm.log
+StandardError=append:%h/maple-public/logs/llm.log
+Restart=always
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=maple-public.target

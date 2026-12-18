@@ -22,7 +22,10 @@ test('web brand follows locale while retaining conversation titles and legacy in
     querySelectorAll: () => [],
     createElement: () => ({ dataset: {} }),
     head: { appendChild: () => {} },
-    documentElement: { style: {} },
+    documentElement: { style: {}, getAttribute: () => null, setAttribute: () => {} },
+    body: { appendChild: () => {} },
+    addEventListener: () => {},
+    removeEventListener: () => {},
   }
   runInNewContext(readFileSync(join(root, 'dsh-bundle/client.js'), 'utf8'), {
     window: {
@@ -36,6 +39,7 @@ test('web brand follows locale while retaining conversation titles and legacy in
     get: name => name === 'locale' ? locale : { getTheme: () => ({ preference: 'light' }) },
     effect: (callback, label) => { if (label === 'liveopt: document brand') disposers.push(callback()) },
     on: () => {},
+    inject: () => {},
     slots: { inject: () => {} },
   })
   assert.equal(document.title, 'Morning orders - 澜筹·通用运筹智能体')

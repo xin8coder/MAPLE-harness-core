@@ -30,6 +30,11 @@ Repository URLs, tool identifiers, and storage paths remain unchanged for existi
 
 [Open lanchou](https://ai.lanchou.cloud) (account required for the shared deployment).
 
+**New in v0.2.6 (source):** a multi-account shared-server deployment with per-account
+sandboxes ([deploy/accounts](deploy/accounts/README.md)), business examples with bilingual
+workbooks, and a larger default search budget. See the [v0.2.6 notes](docs/releases/v0.2.6.md);
+packaged downloads below are still v0.2.5.
+
 **New in v0.2.5:** a paper-textured shared login, default 3x public case playback,
 and a self-contained first paint with asynchronously loaded charts. Static assets
 include Brotli/gzip compression and cache validation. See the

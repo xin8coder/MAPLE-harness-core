@@ -37,7 +37,7 @@
     </header>
     <main>
       <section class="overview">
-        <div class="overline" id="session"></div>
+        <div class="overline" id="session" hidden></div>
         <h1 id="title" data-i18n="explorer">方案选择</h1>
         <div id="notice" role="status"></div>
         <details class="request">
@@ -46,7 +46,7 @@
         </details>
         <div class="stats">
           <div>
-            <span data-i18n="retained">已保存方案</span
+            <span data-i18n="retained">保留候选</span
             ><strong id="total">–</strong>
           </div>
           <div>
@@ -64,10 +64,21 @@
         </div>
       </section>
       <div id="error" role="alert" hidden></div>
+      <div id="shortlist" role="group" hidden></div>
       <div class="workspace" id="workspace" aria-busy="true">
         <section class="analysis">
+          <section id="one-plan" hidden>
+            <div class="section-heading">
+              <h2 data-i18n="allocation">执行明细</h2>
+              <button id="save-values" class="save-table" hidden>CSV</button>
+            </div>
+            <div id="plan-values"></div>
+            <div id="plan-details"></div>
+          </section>
+          <div id="comparison">
           <div class="section-heading">
             <h2 data-i18n="distribution">方案分布</h2>
+            <span id="plot-summary"></span>
             <button
               id="reset"
               class="icon-button"
@@ -86,11 +97,18 @@
               ><select id="y"></select
             ></label>
           </div>
+          <div id="lc-comparison">
           <div
             id="chart"
             role="img"
             aria-label="Candidate objective distribution"
           ></div>
+          <div id="lc-ranges" hidden>
+            <div class="lc-objective"><canvas role="img"></canvas><div class="lc-readout" role="group"></div></div>
+            <div class="lc-objective"><canvas role="img"></canvas><div class="lc-readout" role="group"></div></div>
+          </div>
+          </div>
+          <div id="band-caption" hidden></div>
           <div class="legend">
             <span
               ><b class="dot other"></b
@@ -158,6 +176,7 @@
               </button>
             </div>
           </div>
+          </div>
           <section id="plan-visuals" hidden>
             <div class="section-heading">
               <h2 data-i18n="execution">所选方案执行安排</h2>
@@ -182,7 +201,6 @@
           </div>
           <h3 id="selected-label" data-i18n="choose">选择一个方案</h3>
           <div id="objective-values"></div>
-          <div id="tradeoff" class="tradeoff"></div>
           <div class="selection-actions">
             <button id="save" class="primary" disabled>
               <i data-lucide="bookmark"></i
@@ -198,6 +216,7 @@
             </button>
           </div>
           <p id="save-status" role="status"></p>
+          <div id="tradeoff" class="tradeoff"></div>
           <div id="solution-detail"></div>
         </aside>
       </div>

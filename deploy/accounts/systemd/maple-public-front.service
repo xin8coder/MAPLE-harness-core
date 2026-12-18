@@ -1,0 +1,20 @@
+[Unit]
+Description=MAPLE Harness authenticated intranet and public entrances
+PartOf=maple-public.target
+After=maple-public-sandbox.service maple-public-auth.service
+Wants=maple-public-sandbox.service
+Requires=maple-public-auth.service
+
+[Service]
+Environment=MAPLE_PUBLIC_ROOT=%h/maple-public
+Type=simple
+Environment=XDG_DATA_HOME=%h/maple-public/run/caddy-data XDG_CONFIG_HOME=%h/maple-public/run/caddy-config
+ExecStart=%h/maple-harness-core/deploy/accounts/start-front.sh
+StandardOutput=append:%h/maple-public/logs/front.log
+StandardError=append:%h/maple-public/logs/front.log
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=maple-public.target

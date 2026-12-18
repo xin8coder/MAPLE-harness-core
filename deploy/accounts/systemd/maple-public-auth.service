@@ -1,0 +1,17 @@
+[Unit]
+Description=MAPLE public demo: login page and session check
+PartOf=maple-public.target
+
+[Service]
+Environment=MAPLE_PUBLIC_ROOT=%h/maple-public
+Type=simple
+EnvironmentFile=%h/maple-public/secrets/front.env
+ExecStart=/usr/bin/python3 -I %h/maple-harness-core/deploy/accounts/auth.py
+StandardOutput=append:%h/maple-public/logs/auth.log
+StandardError=append:%h/maple-public/logs/auth.log
+Restart=always
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=maple-public.target

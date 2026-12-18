@@ -1,0 +1,21 @@
+[Unit]
+Description=MAPLE public demo: sandbox of account %i
+PartOf=maple-public.target
+After=maple-public-llm.service maple-public-llm-byok.service
+Wants=maple-public-llm.service maple-public-llm-byok.service
+
+[Service]
+Environment=MAPLE_PUBLIC_ROOT=%h/maple-public
+Type=simple
+Environment=MAPLE_ACCOUNT=%i
+ExecStart=%h/maple-harness-core/deploy/accounts/sandbox.sh
+StandardOutput=append:%h/maple-public/logs/sandbox-%i.log
+StandardError=append:%h/maple-public/logs/sandbox-%i.log
+Restart=always
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=20
+UMask=0077
+
+[Install]
+WantedBy=maple-public.target

@@ -1,0 +1,121 @@
+{
+    admin off
+    auto_https disable_redirects
+    persist_config off
+}
+
+(harness) {
+    # The upstream Node server closes idle HTTP connections after five seconds.
+    transport http {
+        keepalive 3s
+    }
+    header_up Host 127.0.0.1:3101
+    header_up Origin "^.+$" "http://127.0.0.1:3101"
+    header_up -Authorization
+    header_up -X-Forwarded-Host
+    header_up -X-Maple-User
+    flush_interval -1
+}
+
+(maple-app) {
+    request_body {
+        max_size 30MB
+    }
+    route {
+        @page-assets {
+            method GET HEAD
+            path / /maple-login* /assets/* /liveopt-api/brand/* /liveopt-api/explorer/*
+        }
+        encode @page-assets zstd gzip
+        @foreign-origin expression `{http.request.header.Origin} != '' && {http.request.header.Origin} != 'https://{$MAPLE_LAN_ADDR}:3000' && {http.request.header.Origin} != '{$MAPLE_PUBLIC_ORIGIN}' && {http.request.header.Origin} != '{$MAPLE_CLOUDFLARE_ORIGIN}'`
+        respond @foreign-origin "Origin not allowed" 403
+        # Only /verify may name the account; never trust a client-supplied value.
+        request_header -X-Maple-User
+        # Only the anonymous site below marks the anonymous entrance.
+        request_header -X-Maple-Entry
+
+        # Version-stamped client code is the same for every account and holds no data.
+        # Serving it before sign-in lets the login page warm the browser cache, so the
+        # workspace opens without the multi-megabyte first download. Signed-in browsers
+        # always fetch from their own sandbox below.
+        @static-client {
+            method GET HEAD
+            path /plugins/*
+            query rev=*
+            not header_regexp Cookie "(^|;[[:space:]]*)maple_session="
+        }
+        @static-assets {
+            method GET HEAD
+            path_regexp static ^/assets/[A-Za-z0-9._-]+\.(js|css|woff2?|svg|png)$
+            not header_regexp Cookie "(^|;[[:space:]]*)maple_session="
+        }
+        reverse_proxy @static-client unix/{$MAPLE_PUBLIC_ROOT}/accounts/admin/run/web/web.sock {
+            import harness
+        }
+        reverse_proxy @static-assets unix/{$MAPLE_PUBLIC_ROOT}/accounts/admin/run/web/web.sock {
+            import harness
+        }
+
+        # The workspace is desktop-only: phones (same pattern as auth.py PHONE_UA) never reach a
+        # sandbox and get the sign-in page's "use a computer" guide instead. Tablets pass, and so do
+        # phones in the browser's desktop-site mode, which send a desktop user agent.
+        @phone-entry {
+            method GET HEAD
+            path / /maple-pair
+            header_regexp phone User-Agent "(?i)(iPhone|iPod|Android.*Mobile|Windows Phone|HarmonyOS.*Mobile|Mobile.*Firefox|BlackBerry|webOS|Opera Mini)"
+        }
+        redir @phone-entry /maple-login 302
+
+        @landing {
+            method GET HEAD
+            path /
+            not header_regexp Cookie "(^|;[[:space:]]*)maple_session="
+        }
+        reverse_proxy @landing 127.0.0.1:18991
+        reverse_proxy /maple-login* 127.0.0.1:18991
+        reverse_proxy /maple-logout 127.0.0.1:18991
+        reverse_proxy /maple-pair 127.0.0.1:18991
+        forward_auth 127.0.0.1:18991 {
+            uri /verify
+            copy_headers X-Maple-User
+        }
+        # Each account has its own sandbox; /verify names the account (a-z0-9_ only).
+        @unpaired {
+            path /
+            not query token=*
+            not header_regexp Cookie dsh-auth-
+        }
+        redir @unpaired /maple-pair 302
+        @entry {
+            path /
+            not query token=*
+        }
+        reverse_proxy @entry unix/{$MAPLE_PUBLIC_ROOT}/accounts/{http.request.header.X-Maple-User}/run/web/web.sock {
+            import harness
+            @stale status 401
+            handle_response @stale {
+                redir * /maple-pair 302
+            }
+        }
+        reverse_proxy unix/{$MAPLE_PUBLIC_ROOT}/accounts/{http.request.header.X-Maple-User}/run/web/web.sock {
+            import harness
+        }
+    }
+}
+
+http://:18990 {
+    bind 127.0.0.1
+    # Tunnels terminate TLS and forward the visitor scheme. Mobile browsers often
+    # open the bare domain over http, where the login POST carries an http Origin (403) and the
+    # Secure session cookie cannot be stored, so send every plain-http visit to https first.
+    @plain-http header X-Forwarded-Proto http
+    redir @plain-http https://{host}{uri} 308
+    header Strict-Transport-Security "max-age=31536000"
+    import maple-app
+}
+
+https://{$MAPLE_LAN_ADDR}:3000 {
+    bind {$MAPLE_LAN_ADDR}
+    tls internal
+    import maple-app
+}

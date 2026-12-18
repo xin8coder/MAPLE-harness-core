@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Manage lanchou accounts. Each account gets its own sandbox, data and default workspace.
+
+  maple-account list
+  maple-account add NAME [--preset] [--password-stdin]
+  maple-account passwd NAME [--password-stdin]
+  maple-account preset NAME on|off      bind / unbind the preset model key
+  maple-account disable NAME | enable NAME
+  maple-account delete NAME --yes       stop the sandbox and delete the account's data
+  maple-account add-anon NAME           anonymous guest account: no password (entered only through
+                                        the anonymous entrance), unbranded sandbox, preset key behind
+                                        a daily cap (bin/llm-cap.py)
+  maple-account sandbox-info NAME       (used by sandbox.sh)
+
+Only accounts bound to the preset key reach the model through the preset-key
+proxy; every other account must save its own DeepSeek key in Settings.
+"""
+import argparse
+import getpass
+import json
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accounts  # noqa: E402
+
+ADMIN_PROFILE = accounts.ROOT / "data" / "dsh-home" / "profiles" / "web" / "cordis.patch.yml"
+
+
+def systemctl(*args, check=True):
+    return subprocess.run(["systemctl", "--user", *args], check=check)
+
+
+def unit(name):
+    return "maple-public-sandbox.service" if name == accounts.LEGACY else f"maple-public-sandbox@{name}.service"
+
+
+def read_password(from_stdin):
+    if from_stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    else:
+        password = getpass.getpass("Password / 密码: ")
+        if getpass.getpass("Repeat / 再输一次: ") != password:
+            sys.exit("Passwords do not match / 两次密码不一致")
+    if len(password) < 10:
+        sys.exit("Use at least 10 characters / 密码至少 10 位")
+    return password
+
+
+def seed_account(name):
+    """Create the account's sandbox tree with one registered default workspace."""
+    base = accounts.ACCOUNTS / name
+    data = base / "data"
+    workspace = data / "workspace" / name
+    for directory in (base / "run" / "web", data / "dsh-home" / "storages", data / "dsh-home" / "profiles" / "web",
+                      data / "state", data / "home", data / "local" / "logs", workspace):
+        directory.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    registry = data / "dsh-home" / "storages" / "workspace.json"
+    if not registry.exists():
+        workspace_id = str(uuid.uuid4())
+        registry.write_text(json.dumps({
+            "unit": {"name": "workspace", "version": 2},
+            "global": {"initialized": True, "workspaceIds": [workspace_id],
+                       "archivedSessionIds": [], "pinnedSessionIds": []},
+            "tables": {"workspaces": {workspace_id: {
+                "path": f"/data/workspace/{name}", "title": name, "sessionIds": [],
+                "createdAt": now, "updatedAt": now}}},
+        }, indent=2) + "\n", encoding="utf-8")
+    # Same plugin profile as admin: the lanchou bundle (package.json + its installed
+    # link), theme/locale/model patch and no web terminal. Identical profiles also
+    # serve identical version-stamped client bundles, which the login page prefetches.
+    profile = data / "dsh-home" / "profiles" / "web"
+    if not (profile / "node_modules").exists() and ADMIN_PROFILE.parent.is_dir():
+        shutil.copytree(ADMIN_PROFILE.parent, profile, symlinks=True, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns(".plugin-manager"))
+    for path in [base, *base.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(0o700 if path.is_dir() else 0o600)
+
+
+def legacy_links():
+    """admin keeps its original data and sockets; expose them under accounts/admin."""
+    base = accounts.ACCOUNTS / accounts.LEGACY
+    base.mkdir(parents=True, exist_ok=True)
+    for name, target in (("data", "../../data"), ("run", "../../run")):
+        link = base / name
+        if not link.exists() and not link.is_symlink():
+            link.symlink_to(target)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list")
+    sub.add_parser("init")
+    for command in ("add", "passwd"):
+        item = sub.add_parser(command)
+        item.add_argument("name")
+        item.add_argument("--password-stdin", action="store_true")
+        if command == "add":
+            item.add_argument("--preset", action="store_true", help="bind the preset model key")
+    item = sub.add_parser("preset")
+    item.add_argument("name")
+    item.add_argument("state", choices=["on", "off"])
+    sub.add_parser("add-anon").add_argument("name")
+    for command in ("disable", "enable", "sandbox-info"):
+        sub.add_parser(command).add_argument("name")
+    item = sub.add_parser("delete")
+    item.add_argument("name")
+    item.add_argument("--yes", action="store_true")
+    args = parser.parse_args()
+
+    document = accounts.load()
+    table = document["accounts"]
+    name = getattr(args, "name", None)
+    if name is not None and not accounts.valid_name(name):
+        sys.exit("Account names: lowercase letter, then 1-31 of a-z 0-9 _")
+
+    if args.command == "sandbox-info":
+        account = table.get(name)
+        if account is None:
+            sys.exit(f"unknown account {name}")
+        mode = "capped" if account.get("llm_cap") else "preset" if account.get("preset_llm") else "own"
+        print(mode, account.get("workspace", name), "anon" if account.get("anon") else "named")
+        return
+    if args.command == "init":
+        legacy_links()
+        accounts.save(document)
+        print("accounts.json ready:", ", ".join(sorted(table)))
+        return
+    if args.command == "list":
+        for key in sorted(table):
+            account = table[key]
+            state = "disabled" if account.get("disabled") else "active"
+            key_mode = ("capped key" if account.get("llm_cap") else "preset key" if account.get("preset_llm") else "own key")
+            if account.get("anon"):
+                key_mode += " (anonymous entrance)"
+            print(f"{key:20} {state:9} {key_mode:11} workspace={account.get('workspace', key)}")
+        return
+    if args.command == "add":
+        if name in table:
+            sys.exit(f"{name} already exists")
+        password = read_password(args.password_stdin)
+        salt, digest = accounts.hash_password(password)
+        table[name] = {"salt": salt.hex(), "pbkdf2": digest.hex(), "preset_llm": bool(args.preset),
+                       "workspace": name, "epoch": 1, "disabled": False, "created": int(time.time())}
+        seed_account(name)
+        accounts.save(document)
+        systemctl("enable", "--now", unit(name))
+        print(f"created {name} ({'preset key' if args.preset else 'own key'}); workspace /data/workspace/{name}")
+        return
+    if args.command == "add-anon":
+        if name in table:
+            sys.exit(f"{name} already exists")
+        # A random password nobody knows; the sign-in form also refuses anonymous accounts.
+        salt, digest = accounts.hash_password(secrets.token_urlsafe(32))
+        table[name] = {"salt": salt.hex(), "pbkdf2": digest.hex(), "preset_llm": False, "llm_cap": True,
+                       "anon": True, "workspace": name, "epoch": 1, "disabled": False, "created": int(time.time())}
+        seed_account(name)
+        accounts.save(document)
+        systemctl("enable", "--now", unit(name))
+        print(f"created anonymous account {name}; workspace /data/workspace/{name}")
+        return
+    if name not in table:
+        sys.exit(f"unknown account {name}")
+    account = table[name]
+    if args.command == "passwd":
+        salt, digest = accounts.hash_password(read_password(args.password_stdin))
+        account.update(salt=salt.hex(), pbkdf2=digest.hex(), epoch=account.get("epoch", 1) + 1)
+        accounts.save(document)
+        print(f"password changed; {name}'s existing sessions are signed out")
+    elif args.command == "preset":
+        account["preset_llm"] = args.state == "on"
+        accounts.save(document)
+        systemctl("restart", unit(name))  # the model socket is chosen when the sandbox starts
+        print(f"{name}: preset key {'bound' if account['preset_llm'] else 'unbound'}")
+    elif args.command == "disable":
+        if name == accounts.LEGACY:
+            sys.exit("admin cannot be disabled")
+        account.update(disabled=True, epoch=account.get("epoch", 1) + 1)
+        accounts.save(document)
+        systemctl("disable", "--now", unit(name), check=False)
+        print(f"{name} disabled; data kept")
+    elif args.command == "enable":
+        account["disabled"] = False
+        accounts.save(document)
+        systemctl("enable", "--now", unit(name))
+        print(f"{name} enabled")
+    elif args.command == "delete":
+        if name == accounts.LEGACY:
+            sys.exit("admin cannot be deleted")
+        if not args.yes:
+            sys.exit(f"This deletes {accounts.ACCOUNTS / name} permanently. Re-run with --yes.")
+        systemctl("disable", "--now", unit(name), check=False)
+        del table[name]
+        accounts.save(document)
+        shutil.rmtree(accounts.ACCOUNTS / name, ignore_errors=True)
+        (accounts.LOGS / f"sandbox-{name}.log").unlink(missing_ok=True)
+        print(f"{name} deleted")
+
+
+if __name__ == "__main__":
+    main()

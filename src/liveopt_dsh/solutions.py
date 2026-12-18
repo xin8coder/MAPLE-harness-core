@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .serialization import json_safe
+from .business import snapshot_info, max_lp, display_history, flip_values
 from .store import StateStore
 
 
@@ -104,10 +105,25 @@ def _turn_view(
     is_latest: bool,
 ) -> dict[str, Any]:
     accepted = event.get("accepted") or {}
-    best = accepted.get("best") or event.get("best")
+    bundle_session = (bundle or {}).get("session") or {}
+    info = event.get("solver_info") or bundle_session.get("solver_info") or (snapshot_info(snapshot) if is_latest else {})
+    best = (bundle or {}).get("best") or accepted.get("best") or event.get("best")
     solution_set = list((bundle or {}).get("solution_set") or accepted.get("archive") or [])
     final_population = list((bundle or {}).get("final_population") or [])
     history = list(event.get("history") or (bundle or {}).get("iteration_history") or [])
+    history = [h for h in history if h.get("turn", turn) == turn]
+    if max_lp(info):
+        def projected(row):
+            if not row:
+                return row
+            return {**row, "objectives": flip_values(row.get("objectives") or [], ["max"]),
+                    "scalar": -row["scalar"] if row.get("scalar") is not None else None}
+        if not (bundle_session if bundle else accepted).get("objective_directions"):
+            best = projected(best)
+            solution_set = [projected(row) for row in solution_set]
+            final_population = [projected(row) for row in final_population]
+        if not (event if event.get("history") else bundle_session).get("solver_info"):
+            history = display_history(history, info)
     archive_count = int(
         event.get("archive_count")
         or accepted.get("archive_size")
@@ -172,6 +188,7 @@ def _turn_view(
         "update_id": event.get("update_id") or ("t000" if turn == 0 else f"t{turn:03d}"),
         "kind": event.get("kind") or ("initial" if turn == 0 else "update"),
         "requirement": requirement,
+        "field_labels": ((bundle or {}).get("localization") or {}).get("labels") or {},
         "public_data_patch": event.get("patch_trace", {}).get("public_data_patch")
         or restart.get("data_patch"),
         "restart": {
@@ -202,6 +219,8 @@ def _turn_view(
         "conclusion": conclusion,
         "objective_names": objective_names,
         "objective_series": _objective_series(history, objective_names, turn),
+        "solver_info": info,
+        "objective_directions": info.get("objective_directions") or ["min"] * len(objective_names),
         "population_preview": [_plot_point(item) for item in final_population[:1000]],
         "pareto_preview": [_plot_point(item) for item in solution_set[:500]],
         "solution_preview": [
@@ -238,7 +257,7 @@ def _objective_series(
     for index, name in enumerate(objective_names or ["objective"]):
         points = []
         for item in history:
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("turn", turn) != turn:
                 continue
             minimum = _indexed_metric(item, "objective_min", index, name)
             if minimum is None:

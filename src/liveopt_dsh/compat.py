@@ -9,6 +9,7 @@ import os
 import re
 import threading
 import time
+
 from contextlib import contextmanager
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -18,6 +19,8 @@ from evo2.agents.llm_client import create_llm_client
 from evo2.agents.liveopt_workbench_impl import ScaffoldTrace
 from evo2.backends.linear_programming_backend import LinearProgrammingBackend
 from evo2.core import template_optimizer
+
+from .strategy import enforce_route, route_instruction
 
 
 _ORIGINAL_PARSE_CODE_SLOTS = code_slots.parse_code_slots
@@ -125,6 +128,9 @@ class StructuredWorkbenchPatcher:
                 f"User-facing objective names and explanatory solution text use {language}. "
                 "Reuse localization.labels for derived output keys. Never translate identifiers or units."
             )
+        selected = route_instruction()
+        if selected:
+            prompt += "\nUser-confirmed solver contract (apply to these slots): " + selected
         trace.prompts.append(prompt)
         started = time.perf_counter()
         full_regeneration = bool(
@@ -175,6 +181,24 @@ def install_provider_compatibility() -> None:
         return
     from evo2.agents import liveopt_dynamic_impl, liveopt_workbench_impl
 
+    # Dynamic edits can replace the objectives. Read the newly compiled model
+    # before the first evaluation, never the previous session or a global label.
+    run_project = liveopt_workbench_impl.ScaffoldProject.run
+    def run_with_labels(project, *args, **kwargs):
+        enforce_route(project.problem_spec)
+        binding = getattr(_PROGRESS_LOCAL, "binding", None)
+        if binding is not None:
+            # During an update the small validation run precedes the actual
+            # search. Its generations must never appear on the production trace.
+            config = args[0] if args else kwargs.get("config")
+            if config is not None and (config.generations != binding["total_generations"]
+                                       or not config.history_metric_recorder):
+                with evolution_progress(None, total_generations=config.generations):
+                    return run_project(project, *args, **kwargs)
+            binding["objectives"] = list(project.problem_spec.get("objective_names") or [])
+        return run_project(project, *args, **kwargs)
+    liveopt_workbench_impl.ScaffoldProject.run = run_with_labels
+
     code_slots.parse_code_slots = parse_code_slots_compat
     liveopt_workbench_impl.parse_code_slots = parse_code_slots_compat
     liveopt_dynamic_impl.parse_code_slots = parse_code_slots_compat
@@ -206,13 +230,23 @@ def install_provider_compatibility() -> None:
         spec: dict[str, Any],
         time_limit: float | None = None,
     ):
-        result = _ORIGINAL_LINEAR_SOLVE(backend, spec, time_limit=time_limit)
-        if result.success or not time_limit or not result.variable_values:
+        normalized, costs = _checked_linear_spec(spec)
+        result = _ORIGINAL_LINEAR_SOLVE(backend, normalized, time_limit=time_limit)
+        if not result.success and (not time_limit or not result.variable_values
+                                   or "time limit" not in str(result.message).lower()):
             return result
-        if "time limit" not in str(result.message).lower():
-            return result
-        verification = verify_linear_solution(spec, result.variable_values)
+        verification = verify_linear_solution(normalized, result.variable_values or {})
         if not verification["feasible"]:
+            if result.success:
+                raise ValueError(f"LP/MILP returned an invalid solution: {verification}")
+            return result
+        value = math.fsum(float(c) * float(result.variable_values[name])
+                          for name, c in costs.items())
+        if not math.isfinite(value) or (result.objective_value is not None and
+                not math.isclose(value, result.objective_value, abs_tol=1e-6, rel_tol=1e-7)):
+            raise ValueError("LP/MILP objective does not match its variables")
+        result.objective_value = value
+        if result.success:
             return result
         original_status = result.status
         result.success = True
@@ -385,6 +419,37 @@ def _history_row_with_progress(*args: Any, **kwargs: Any) -> dict[str, Any]:
         "best_scalar": best_scalar,
     }
     try:
+        if binding.get("objectives"):
+            payload["objective_names"] = binding["objectives"]
+        multi = args[2] if len(args) > 2 else kwargs.get("multi")
+        if multi is not None:
+            payload["solver_mode"] = "moea" if multi else "scalar_ga"
+        if multi:
+            population = args[1] if len(args) > 1 else kwargs.get("population", [])
+            def valid(rows):
+                return [tuple(map(float, c.result.objectives))
+                    for c in rows if c.result and c.result.feasible
+                    and len(c.result.objectives or []) == 2
+                    and all(math.isfinite(v) for v in c.result.objectives)]
+            # Weight every feasible individual once, before thinning the scatter plot.
+            raw = valid(population)
+            if generation == 0:
+                binding.pop("pending_bands", None)
+            pending = binding.setdefault("pending_bands", [])
+            if raw:
+                pending.append([generation, *[[min(col), math.fsum(col)/len(col), max(col)]
+                                              for col in zip(*raw)]])
+            def pairs(rows, cap):
+                values = sorted(set(rows))
+                if len(values) > cap:
+                    values = [values[round(i*(len(values)-1)/(cap-1))] for i in range(cap)]
+                return values
+            if raw and archive and (generation in (0, 1, 2, 3, 5, total)
+                                    or generation % max(1, math.ceil(total/96)) == 0):
+                front = pairs(valid(archive), 128)
+                if front:
+                    payload["_frame"] = {"g":generation, "f":front, "p":pairs(raw,80),
+                                         "series":binding.pop("pending_bands"), "n":len(raw)}
         binding["callback"](payload)
     except Exception:
         # UI progress is observational and must never change optimization behavior.
@@ -392,12 +457,84 @@ def _history_row_with_progress(*args: Any, **kwargs: Any) -> dict[str, Any]:
     return row
 
 
+def _checked_linear_spec(spec: dict) -> tuple[dict, dict]:
+    """Protect against LP entries that the numerical backend would silently ignore."""
+    if not isinstance(spec.get("variables"), (list, tuple)) or not spec["variables"]:
+        raise ValueError("LP variables must be a non-empty list")
+    if not isinstance(spec.get("constraints", []), (list, tuple)):
+        raise ValueError("LP constraints must be a list")
+    variables = []
+    names = set()
+    for raw in spec.get("variables", []):
+        var = dict(raw) if isinstance(raw, dict) else {"name": raw}
+        name = var.get("name")
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError(f"Missing or duplicate LP variable: {name!r}")
+        names.add(name)
+        kind = str(var.get("type", "continuous")).lower()
+        if kind not in {"continuous", "integer", "int", "binary"}:
+            raise ValueError(f"Unsupported LP variable type for {name}: {kind}")
+        if {"lower_bound", "upper_bound", "bounds", "integrality", "lower", "upper", "integer", "binary", "vtype"} & var.keys():
+            raise ValueError(f"Use lb, ub and type for LP variable {name}")
+        lb, ub = _finite_bound(var.get("lb"), 0.0), _finite_bound(var.get("ub"), math.inf)
+        if kind == "binary":
+            lb, ub = max(lb, 0), min(ub, 1)
+        if math.isnan(lb) or math.isnan(ub) or lb == math.inf or ub == -math.inf or lb > ub:
+            raise ValueError(f"Invalid bounds for LP variable {name}")
+        variables.append({**var, "type": kind})
+
+    def validate_terms(terms, location):
+        if not isinstance(terms, dict):
+            raise ValueError(f"{location}: expected coefficients by variable name")
+        for name, value in terms.items():
+            if name not in names:
+                raise ValueError(f"{location} uses unknown variable {name!r}")
+            if value is None or not math.isfinite(float(value)):
+                raise ValueError(f"{location} has a non-finite coefficient for {name!r}")
+
+    obj = spec.get("objective")
+    if not isinstance(obj, dict):
+        raise ValueError("Missing LP objective coefficients")
+    costs = obj.get("coefficients", {k: v for k, v in obj.items() if k != "sense" or k in names})
+    validate_terms(costs, "LP objective")
+    direction = str(spec.get("sense", obj.get("sense", "minimize"))).lower()
+    if direction not in {"minimize", "min", "maximize", "max"}:
+        raise ValueError(f"Unsupported LP objective sense: {direction}")
+    if "direction" in spec or ("direction" in obj and "direction" not in names):
+        raise ValueError("Use sense (minimize or maximize) for the LP objective")
+    if "sense" in obj and ("coefficients" in obj or "sense" not in names):
+        nested = str(obj["sense"]).lower()
+        if nested not in {"minimize", "min", "maximize", "max"} or nested[:3] != direction[:3]:
+            raise ValueError("Conflicting LP objective senses")
+    if "coefficients" in obj and (obj.keys() - {"coefficients"}) & names:
+        raise ValueError("Put all objective terms in coefficients")
+    if "coefficients" in obj and (float(obj.get("constant", 0)) or float(obj.get("offset", 0))):
+        raise ValueError("LP objective offsets must be modeled with a fixed variable")
+
+    constraints = []
+    for i, item in enumerate(spec.get("constraints", [])):
+        label = f"LP constraint {i + 1}"
+        if not isinstance(item, dict) or {"operator", "relation", "bound", "right_hand_side", "op", "lb", "ub"} & item.keys():
+            raise ValueError(f"{label}: use coefficients, sense and rhs")
+        # The backend permits implicit <= 0. Reject misspelled fields instead
+        # of quietly replacing a requested limit or relation with this default.
+        unknown = item.keys() - {"name", "label", "id", "description", "metadata", "coefficients", "sense", "rhs"}
+        if unknown and not {"rhs", "sense"} <= item.keys():
+            raise ValueError(f"{label}: unexpected {sorted(unknown)}; use coefficients, sense and rhs")
+        validate_terms(item.get("coefficients"), label)
+        sense = str(item.get("sense", "<=")).lower()
+        if sense not in {"<=", "le", ">=", "ge", "=", "==", "eq"} or not math.isfinite(float(item.get("rhs", 0))):
+            raise ValueError(f"{label}: invalid sense or right hand side")
+        constraints.append({**item, "sense": sense})
+    return {**spec, "sense": direction, "variables": variables, "constraints": constraints}, costs
+
+
 def verify_linear_solution(
     spec: dict[str, Any], values: dict[str, float], *, tolerance: float = 1e-6
 ) -> dict[str, Any]:
     """Verify a solver incumbent against a domain-neutral LP/MILP specification."""
 
-    variables = [item for item in spec.get("variables", []) if isinstance(item, dict)]
+    variables = [item if isinstance(item, dict) else {"name": str(item)} for item in spec.get("variables", [])]
     expected = [str(item.get("name")) for item in variables if item.get("name")]
     missing = [name for name in expected if name not in values]
     non_finite: list[str] = []
@@ -413,6 +550,8 @@ def verify_linear_solution(
             continue
         lower = _finite_bound(variable.get("lb"), 0.0)
         upper = _finite_bound(variable.get("ub"), math.inf)
+        if str(variable.get('type', '')).lower() == 'binary':
+            lower, upper = max(0.0, lower), min(1.0, upper)
         max_bound_violation = max(
             max_bound_violation,
             max(0.0, lower - value),
@@ -435,11 +574,14 @@ def verify_linear_solution(
         coefficients = constraint.get("coefficients", {})
         if not isinstance(coefficients, dict):
             coefficients = {}
-        lhs = sum(
+        lhs = math.fsum(
             float(coefficient) * float(values.get(str(name), 0.0))
             for name, coefficient in coefficients.items()
         )
         rhs = float(constraint.get("rhs", 0.0))
+        if not math.isfinite(lhs) or not math.isfinite(rhs) or set(coefficients) - set(values):
+            max_constraint_violation = math.inf
+            continue
         sense = str(constraint.get("sense", "<=")).lower()
         if sense in {"<=", "le"}:
             violation = max(0.0, lhs - rhs)

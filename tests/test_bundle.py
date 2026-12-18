@@ -70,12 +70,12 @@ def test_bundle_registers_liveopt_progress_component():
     assert "Objective evolution" in client
     assert "Restart and reuse selected" in client
     assert "Reused solutions" in client
-    assert "Solid: best" in client
-    assert "Dashed: mean" in client
+    assert "Solid: mean" in client
+    assert "Dashed: generation best" in client
     assert "Band: population range" in client
     assert "/results/" in client
     assert "?turn=" in client
-    assert "/liveopt-api/jobs/" in client
+    assert "liveOptApi('/jobs/'" in client
     assert "/liveopt-api/uploads?filename=" in client
     assert "conversation.input.left" in client
     assert "liveopt-document-upload" in client

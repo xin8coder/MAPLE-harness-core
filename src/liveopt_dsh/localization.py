@@ -15,6 +15,24 @@ _IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*\Z")
 _HAN = re.compile(r"[\u3400-\u9fff]")
 
 
+PREVIEW_ALL_ROWS = 20  # small tables (rules, crews, areas) are shown whole
+PREVIEW_SAMPLE_ROWS = 3
+
+
+def table_preview(context: dict[str, Any]) -> list[dict[str, Any]]:
+    """Cell values the model needs to read the data: whole small tables, a sample of large ones."""
+    dictionary = context.get("data_dictionary") or {}
+    preview = []
+    for name, meta in dictionary.items():
+        rows = context.get("tables", {}).get(name) or []
+        shown = rows if len(rows) <= PREVIEW_ALL_ROWS else rows[:PREVIEW_SAMPLE_ROWS]
+        preview.append({"name": name, "source_name": meta.get("source_name", name),
+                        "columns": meta.get("columns", []), "row_count": len(rows),
+                        "rows_shown": "all" if len(shown) == len(rows) else len(shown),
+                        "sample_rows": json_safe(shown)})
+    return preview
+
+
 def mapping_summary(context: dict[str, Any]) -> dict[str, Any]:
     dictionary = context.get("data_dictionary") or {}
     needs_mapping = any(
@@ -22,14 +40,12 @@ def mapping_summary(context: dict[str, Any]) -> dict[str, Any]:
         or any(not str(col.get("source_name", "")).isascii() for col in meta.get("columns", []))
         for table, meta in dictionary.items()
     ) and not context.get("localization")
+    # Always show cell values, whatever the header language: without them the model cannot read
+    # rule sheets or check the data, and goes looking for them with tools that do not take a
+    # prepared_data_id.
     return {
         "mapping_required": needs_mapping,
-        "schema_preview": [
-            {"name": name, "source_name": meta.get("source_name", name),
-             "columns": meta.get("columns", []),
-             "sample_rows": (context.get("tables", {}).get(name) or [])[:2]}
-            for name, meta in dictionary.items()
-        ] if needs_mapping else [],
+        "schema_preview": table_preview(context),
     }
 
 

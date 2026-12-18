@@ -8,6 +8,7 @@ import math
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -21,6 +22,7 @@ from evo2.agents.liveopt_dynamic_impl import (
 )
 from evo2.agents.liveopt_state_binding import apply_state_bindings
 from evo2.agents.liveopt_workbench_impl import (
+    _solver_mode,
     LiveOptWorkbenchGenerator,
     ScaffoldTrace,
     compile_scaffold_project,
@@ -28,6 +30,8 @@ from evo2.agents.liveopt_workbench_impl import (
 from evo2.agents.semantic_restart_gate import LiveOptSemanticRestartGate
 from evo2.core.template_optimizer import Candidate, EvolutionConfig, EvolutionResult
 
+from .business import display_candidate, display_history, solver_info, verify_result
+from .strategy import enforce_route as _enforce_solver_preference, proposal, route_instruction, solve_scope, solver_kind, switch_required
 from .config import ServiceConfig
 from .compat import (
     StructuredWorkbenchPatcher,
@@ -36,14 +40,13 @@ from .compat import (
     restart_progress,
     sanitize_code_slot,
 )
-from .app_settings import load_application_settings, load_deepseek_api_key
+from .app_settings import DEFAULT_POPULATION_SIZE, load_application_settings, load_deepseek_api_key
 from .data_adapter import prepare_public_data
 from .documents import prepare_uploaded_documents
 from .exports import export_session
 from .jobs import JobManager
-from .localization import map_prepared_data, mapping_summary, response_language, public_semantic_context
+from .localization import map_prepared_data, mapping_summary, response_language, public_semantic_context, table_preview
 from .serialization import (
-    candidate_summary,
     evolution_from_record,
     evolution_to_record,
     json_safe,
@@ -84,6 +87,7 @@ class LiveOptService:
         config: ServiceConfig | None = None,
         *,
         client_factory: ClientFactory | None = None,
+        require_confirmation: bool = False,
     ):
         self.config = config or ServiceConfig.from_env()
         self.config.prepare_environment()
@@ -91,6 +95,7 @@ class LiveOptService:
         self.store = StateStore(self.config.state_dir)
         self.jobs = JobManager(self.store, self.config.max_workers)
         self.client_factory = client_factory
+        self.require_confirmation = require_confirmation
         self._runtimes: dict[str, SessionRuntime] = {}
         self._session_locks: dict[str, threading.RLock] = {}
         self._registry_lock = threading.RLock()
@@ -106,12 +111,13 @@ class LiveOptService:
         session_id: str | None = None,
         provider: str | None = None,
         model: str | None = None,
-        population_size: int = 100,
+        population_size: int = DEFAULT_POPULATION_SIZE,
         generations: int | None = None,
         seed: int = 0,
         archive_limit: int = 200,
         max_repairs: int = 3,
         solver_preference: str = "auto",
+        problem_kind: str = "unknown",
     ) -> dict[str, Any]:
         problem = str(problem or "").strip()
         if not problem:
@@ -159,6 +165,7 @@ class LiveOptService:
             kind="start",
             session_id=session_id,
             request=request,
+            strategy=proposal({**request, "problem_kind": problem_kind}) if self.require_confirmation else None,
             operation=lambda progress: self._start(request, progress),
         )
         return {"session_id": session_id, "job_id": job.job_id, "status": job.status}
@@ -169,6 +176,10 @@ class LiveOptService:
         session_id: str,
         update: str,
         update_id: str | None = None,
+        problem_kind: str = "unknown",
+        generations: int | None = None,
+        solver_preference: str | None = None,
+        population_size: int | None = None,
     ) -> dict[str, Any]:
         update = str(update or "").strip()
         if not update:
@@ -176,11 +187,16 @@ class LiveOptService:
         snapshot = self.store.load_snapshot(session_id)
         turn = int(snapshot.get("turn") or 0) + 1
         update_id = update_id or f"t{turn:03d}"
-        request = {"session_id": session_id, "update": update, "update_id": update_id}
+        route = snapshot.get("solver_preference", "auto") if solver_preference is None else solver_preference
+        request = {"session_id": session_id, "update": update, "update_id": update_id,
+                   "solver_preference": _validate_solver_preference(route), "base_turn": turn - 1}
+        budget = {"generations": generations, "population_size": population_size}
+        request.update(_validate_search(**{key: value for key, value in budget.items() if value is not None}))
         job = self.jobs.submit(
             kind="update",
             session_id=session_id,
             request=request,
+            strategy=proposal({**request, "problem_kind": problem_kind}, snapshot) if self.require_confirmation else None,
             operation=lambda progress: self._update(request, progress),
         )
         return {"session_id": session_id, "job_id": job.job_id, "status": job.status}
@@ -204,16 +220,16 @@ class LiveOptService:
         }
         if not supplied:
             raise ValueError("provide setup_code and/or fitness_code")
-        self.store.load_snapshot(session_id)
-        request = {"session_id": session_id, "slots": supplied}
+        snapshot = self.store.load_snapshot(session_id)
+        request = {"session_id": session_id, "slot_names": sorted(supplied),
+                   "solver_preference": snapshot.get("solver_preference", "auto"),
+                   "base_turn": int(snapshot.get("turn", 0))}
         job = self.jobs.submit(
             kind="slot_override",
             session_id=session_id,
-            request={
-                "session_id": session_id,
-                "slot_names": sorted(supplied),
-            },
-            operation=lambda progress: self._override_slots(request, progress),
+            request=request,
+            strategy=proposal(request, snapshot) if self.require_confirmation else None,
+            operation=lambda progress: self._override_slots({**request, "slots": supplied}, progress),
         )
         return {"session_id": session_id, "job_id": job.job_id, "status": job.status}
 
@@ -231,6 +247,10 @@ class LiveOptService:
                 return job
         if not session_id:
             raise ValueError("session_id or job_id is required")
+        if not self._known_session(session_id):
+            if job_id:  # a first job may not have saved its snapshot yet
+                return job
+            return self._inspect_unknown(session_id)
         if view == "summary":
             result = self._summary_from_snapshot(self.store.load_snapshot(session_id))
         elif view == "trace":
@@ -251,6 +271,25 @@ class LiveOptService:
         if job_id:
             result = {"job": job, "session": result}
         return result
+
+    def _known_session(self, session_id: str) -> bool:
+        try:
+            return self.store.snapshot_path(session_id).exists()
+        except (KeyError, ValueError):
+            return False
+
+    def _inspect_unknown(self, session_id: str) -> dict[str, Any]:
+        """Models sometimes pass a prepared_data_id here to read the cells; answer instead of failing."""
+        try:
+            record = self.store.load_prepared_data(session_id)
+        except (KeyError, ValueError):
+            raise KeyError(f"unknown LiveOpt session: {session_id}") from None
+        return {
+            "prepared_data_id": session_id,
+            "note": ("This is a prepared_data_id, not a LiveOpt session. Its tables are shown below; "
+                     "pass the id to liveopt_start (after liveopt_map_data when mapping_required)."),
+            "tables": table_preview(record["public_context"]),
+        }
 
     def prepare_data(
         self,
@@ -299,11 +338,11 @@ class LiveOptService:
         timeout = max(1.0, min(float(timeout_seconds), 3600.0))
         deadline = time.monotonic() + timeout
         while True:
-            job = self.jobs.get(job_id)
+            job = self.jobs.get(job_id, compact=True)
             if job.get("status") in {"succeeded", "failed", "cancelled", "interrupted"}:
                 return job
             if time.monotonic() >= deadline:
-                return {**job, "wait_timed_out": True}
+                return {**self.jobs.get(job_id), "wait_timed_out": True}
             time.sleep(0.25)
 
     def export_results(self, session_id: str, result_labels: dict[str, str] | None = None) -> dict[str, Any]:
@@ -315,11 +354,33 @@ class LiveOptService:
     def close(self, wait: bool = True) -> None:
         self.jobs.close(wait=wait)
 
+    @contextmanager
+    def _job_scope(self, request):
+        session_id = request["session_id"]
+        with self._session_lock(session_id), self.store.session_writer(session_id), solve_scope(
+                request.get("solver_preference", "auto"), request.get("approval_kind", "unknown")):
+            try:
+                if "base_turn" in request:
+                    snapshot = self.store.load_snapshot(session_id)
+                    if snapshot.get("turn", 0) != request["base_turn"]:
+                        raise ValueError("The previous plan has changed. Review the latest plan and retry.")
+                    with self._registry_lock:
+                        cached = self._runtimes.get(session_id)
+                        if cached is not None and cached.turn != request["base_turn"]:
+                            self._runtimes.pop(session_id, None)
+                yield
+            except Exception:
+                # An interrupted update may have already mutated the in-memory runner.
+                # Reconstruct only from the last committed snapshot on the next attempt.
+                with self._registry_lock:
+                    self._runtimes.pop(session_id, None)
+                raise
+
     def _start(
         self, request: dict[str, Any], progress: Callable[..., None]
     ) -> dict[str, Any]:
         session_id = request["session_id"]
-        with self._session_lock(session_id):
+        with self._job_scope(request):
             if self.store.session_exists(session_id):
                 snapshot = self.store.load_snapshot(session_id)
                 return {**self._summary_from_snapshot(snapshot), "idempotent": True}
@@ -341,6 +402,8 @@ class LiveOptService:
                     skill_summary=_solver_preference_instruction(
                         request["solver_preference"]
                     )
+                    + "\n"
+                    + route_instruction()
                     + "\n"
                     + _data_driven_workbench_instruction()
                     + "\n"
@@ -374,6 +437,7 @@ class LiveOptService:
             progress(
                 "solving",
                 message=_solver_progress_message(mode),
+                objective_names=project.problem_spec.get("objective_names") or [],
                 solver_mode=mode,
                 population_size=request["population_size"] if mode != "linear_mip" else 1,
                 generations=request["generations"] if mode != "linear_mip" else 0,
@@ -397,15 +461,16 @@ class LiveOptService:
                 lambda metrics: progress(
                     "evolutionary_search",
                     message="Searching the generated Workbench.",
-                    solver_mode=mode,
                     **metrics,
                 ),
                 total_generations=request["generations"],
             ):
                 result = project.run(_evolution_config(request, turn=0))
+            info = _verify_and_describe(result, project.problem_spec, request)
             progress(
                 "persisting_state",
                 message="Persisting the accepted LiveOpt state.",
+                solver_mode=info["mode"], solver_info=info,
                 executed_generations=int(
                     result.metadata.get("executed_generations") or 0
                 ),
@@ -447,7 +512,8 @@ class LiveOptService:
                 "usage": project.trace.usage,
                 "errors": project.trace.errors,
                 "latency_seconds": project.trace.latency_seconds,
-                "history": json_safe(result.history),
+                "history": json_safe(display_history(result.history, info)),
+                "solver_info": info,
                 "setup_code": project.setup_code,
                 "fitness_code": project.fitness_code,
                 "segments": json_safe(project.segments),
@@ -467,7 +533,7 @@ class LiveOptService:
         self, request: dict[str, Any], progress: Callable[..., None]
     ) -> dict[str, Any]:
         session_id = request["session_id"]
-        with self._session_lock(session_id):
+        with self._job_scope(request):
             runtime = self._runtime(session_id)
             merged_slots = dict(runtime.runner.current_slots)
             merged_slots.update(request["slots"])
@@ -487,7 +553,8 @@ class LiveOptService:
                 (runtime.runner.project.problem_spec or {}).get("state_bindings") or []
             )
             project = apply_state_bindings(project, persisted_bindings)
-            _enforce_solver_preference(project.problem_spec, runtime.solver_preference)
+            _enforce_solver_preference(project.problem_spec, request["solver_preference"])
+            search = {**runtime.__dict__, **request}
             next_turn = runtime.turn + 1
             initial_genomes = None
             if _segments_compatible(runtime.runner.project.segments, project.segments):
@@ -509,12 +576,17 @@ class LiveOptService:
                     turn=next_turn,
                     **metrics,
                 ),
-                total_generations=runtime.generations,
+                total_generations=search["generations"],
             ):
                 result = project.run(
-                    _evolution_config(runtime.__dict__, turn=next_turn),
+                    _evolution_config(search, turn=next_turn),
                     initial_genomes=initial_genomes,
                 )
+            info = _verify_and_describe(result, project.problem_spec, request)
+            progress("persisting_state", turn=next_turn, solver_mode=info["mode"], solver_info=info)
+            runtime.population_size = search["population_size"]
+            runtime.generations = search["generations"]
+            runtime.solver_preference = request["solver_preference"]
             runtime.runner.project = project
             runtime.runner.current_slots = {
                 "setup.py": project.setup_code,
@@ -527,7 +599,8 @@ class LiveOptService:
                 "turn": next_turn,
                 "slot_names": sorted(request["slots"]),
                 "reused_population": bool(initial_genomes),
-                "history": json_safe(result.history),
+                "history": json_safe(display_history(result.history, info)),
+                "solver_info": info,
                 "setup_code": project.setup_code,
                 "fitness_code": project.fitness_code,
                 "segments": json_safe(project.segments),
@@ -548,7 +621,7 @@ class LiveOptService:
         self, request: dict[str, Any], progress: Callable[..., None]
     ) -> dict[str, Any]:
         session_id = request["session_id"]
-        with self._session_lock(session_id):
+        with self._job_scope(request):
             runtime = self._runtime(session_id)
             for item in runtime.runner.public_update_history:
                 if str(item.get("update_id")) != request["update_id"]:
@@ -559,12 +632,15 @@ class LiveOptService:
                     )
                 return {**self._summary_from_snapshot(self.store.load_snapshot(session_id)), "idempotent": True}
             next_turn = runtime.turn + 1
+            search = {**runtime.__dict__, **request}
             progress(
                 "adapting_and_solving",
                 message="Grounding the update against accepted state before selecting restart and reuse.",
                 turn=next_turn,
-                solver_preference=runtime.solver_preference,
+                solver_preference=request["solver_preference"],
             )
+            prior = solver_kind(runtime.runner.project.problem_spec, runtime.runner.result.metadata)
+            switch = switch_required(prior, request["solver_preference"], request.get("approval_kind", "unknown"))
             localization = copy.deepcopy(runtime.runner.public_context.get("localization"))
             with restart_progress(
                 lambda details: progress(
@@ -580,28 +656,39 @@ class LiveOptService:
                         turn=next_turn,
                         **metrics,
                     ),
-                    total_generations=runtime.generations,
+                    total_generations=search["generations"],
                 ):
                 stage = runtime.runner.update(
                     update_id=request["update_id"],
                     natural_language_update=request["update"],
-                    config=_evolution_config(runtime.__dict__, turn=next_turn),
+                    config=_evolution_config(search, turn=next_turn),
                     max_patch_repairs=runtime.max_repairs,
+                    regenerate_typed_workbench=switch,
+                    force_restart_skill="full_restart_v1" if switch else None,
                 )
             if localization:
                 runtime.runner.public_context["localization"] = localization
             _enforce_solver_preference(
-                stage.project.problem_spec, runtime.solver_preference
+                stage.project.problem_spec, request["solver_preference"]
             )
+            info = _verify_and_describe(stage.result, stage.project.problem_spec, request)
             progress(
                 "persisting_state",
                 message="Persisting the accepted updated state.",
+                solver_mode=info["mode"], solver_info=info,
+                objective_names=stage.project.problem_spec.get("objective_names") or [],
                 executed_generations=int(
                     stage.result.metadata.get("executed_generations") or 0
                 ),
             )
             runtime.turn = next_turn
+            runtime.generations = search["generations"]
+            runtime.population_size = search["population_size"]
+            runtime.solver_preference = request["solver_preference"]
             event = json_safe(stage.to_record())
+            event["solver_info"] = info
+            event["history"] = json_safe(display_history(stage.result.history, info))
+            event["accepted"] = self._accepted(stage.result, stage.project.problem_spec)
             event["kind"] = "update"
             event["turn"] = next_turn
             event_path = self.store.save_event(
@@ -688,6 +775,7 @@ class LiveOptService:
             "provider": runtime.provider,
             "model": runtime.model,
             "solver_preference": runtime.solver_preference,
+            "problem_kind": (runtime.runner.result.metadata or {}).get("confirmed_kind", "unknown"),
             "turn": runtime.turn,
             "created_at": runtime.created_at,
             "updated_at": time.time(),
@@ -715,6 +803,7 @@ class LiveOptService:
             "provider": snapshot["provider"],
             "model": snapshot["model"],
             "solver_preference": snapshot.get("solver_preference", "auto"),
+            "solver_info": solver_info(spec, result.metadata, snapshot.get("solver_preference")),
             "cache_mode": self.config.cache_mode,
             "objective_names": list(spec.get("objective_names") or []),
             "accepted": self._accepted(result, spec),
@@ -723,9 +812,11 @@ class LiveOptService:
 
     def _accepted(self, result: EvolutionResult, spec: dict[str, Any]) -> dict[str, Any]:
         limit = self.config.max_result_archive
+        info = solver_info(spec, result.metadata)
         return {
-            "best": candidate_summary(result.best),
-            "archive": [candidate_summary(item) for item in list(result.archive or [])[:limit]],
+            "best": display_candidate(result.best, info),
+            "archive": [display_candidate(item, info) for item in list(result.archive or [])[:limit]],
+            "objective_directions": info["objective_directions"],
             "archive_size": len(result.archive or []),
             "population_size": len(result.population or []),
             "objective_names": list(spec.get("objective_names") or []),
@@ -773,6 +864,14 @@ class LiveOptService:
             return self._session_locks.setdefault(session_id, threading.RLock())
 
 
+def _verify_and_describe(result, spec, request):
+    kind = request.get("approval_kind", "unknown")
+    verify_result(result, spec, kind)
+    if kind != "unknown":
+        result.metadata["confirmed_kind"] = kind
+    return solver_info(spec, result.metadata, request.get("solver_preference"))
+
+
 def _validate_search(**values: int) -> dict[str, int]:
     bounds = {
         "population_size": (2, 10_000),
@@ -783,6 +882,8 @@ def _validate_search(**values: int) -> dict[str, int]:
     }
     result: dict[str, int] = {}
     for name, value in values.items():
+        if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+            raise ValueError(f"{name} must be an integer")
         value = int(value)
         lower, upper = bounds[name]
         if value < lower or value > upper:
@@ -799,14 +900,6 @@ def _validate_solver_preference(value: str) -> str:
             + ", ".join(sorted(SOLVER_PREFERENCES))
         )
     return preference
-
-
-def _solver_mode(problem_spec: dict[str, Any]) -> str:
-    solver = problem_spec.get("solver")
-    raw = problem_spec.get("solver_mode")
-    if raw is None and isinstance(solver, dict):
-        raw = solver.get("mode") or solver.get("type")
-    return str(raw or "auto").strip().lower()
 
 
 def _solver_preference_instruction(preference: str) -> str:
@@ -859,27 +952,13 @@ def _data_driven_workbench_instruction() -> str:
     )
 
 
-def _enforce_solver_preference(
-    problem_spec: dict[str, Any], preference: str
-) -> None:
-    mode = _solver_mode(problem_spec)
-    if preference == "exact" and mode != "linear_mip":
-        raise ValueError(
-            f"Exact Solver was requested, but the Workbench produced solver_mode={mode!r}"
-        )
-    if preference == "evolutionary" and mode in {
-        "linear_mip",
-        "exact_enumeration",
-    }:
-        raise ValueError(
-            "Evolutionary Search was requested, but the Workbench produced "
-            f"solver_mode={mode!r}"
-        )
-
-
 def _solver_progress_message(mode: str) -> str:
     if mode == "linear_mip":
         return "Solving the generated LP/MILP model with the exact-solver backend."
+    if mode == "auto":
+        return "Checking the compiled model and objective count."
+    if mode == "exact_enumeration":
+        return "Enumerating candidate decisions."
     if mode == "moea":
         return "Running typed Pareto evolutionary search."
     return "Running typed scalar evolutionary search."
@@ -917,11 +996,9 @@ def _objective_history_metrics(
 ) -> dict[str, Any]:
     source = [
         candidate
-        for candidate in (archive or population)
+        for candidate in population
         if candidate.result is not None and candidate.result.feasible
     ]
-    if not source:
-        source = [candidate for candidate in population if candidate.result is not None]
     vectors = [list(candidate.result.objectives or []) for candidate in source]
     width = max((len(vector) for vector in vectors), default=0)
     if width == 0:
@@ -944,7 +1021,7 @@ def _objective_history_metrics(
     return {
         "objective_min": [min(column) if column else None for column in columns],
         "objective_mean": [
-            sum(column) / len(column) if column else None for column in columns
+            math.fsum(column) / len(column) if column else None for column in columns
         ],
         "objective_max": [max(column) if column else None for column in columns],
         "metric_candidate_count": len(source),

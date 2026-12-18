@@ -1,0 +1,6 @@
+[Unit]
+Description=MAPLE Harness public demo (sandbox + login + tunnel)
+Wants=maple-public-llm.service maple-public-sandbox.service maple-public-auth.service maple-public-front.service maple-public-cloudflare.service maple-public-ngrok.service
+
+[Install]
+WantedBy=default.target

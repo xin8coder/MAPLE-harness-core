@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import os
 from typing import Any, Literal
 
 from mcp.server import MCPServer
 
+from .app_settings import DEFAULT_POPULATION_SIZE
 from .service import LiveOptService
 
 
@@ -18,7 +20,10 @@ _service: LiveOptService | None = None
 def get_service() -> LiveOptService:
     global _service
     if _service is None:
-        _service = LiveOptService()
+        # The interactive sandbox always has a web bridge. Standalone MCP clients
+        # without that surface keep their explicit, non-interactive contract.
+        web = os.getenv("LIVEOPT_WEB_API_PORT") or os.getenv("LIVEOPT_MCP_STATE_DIR") == "/data/state"
+        _service = LiveOptService(require_confirmation=bool(web))
         atexit.register(_service.close)
     return _service
 
@@ -32,13 +37,18 @@ def liveopt_start(
     task_id: str | None = None,
     session_id: str | None = None,
     solver_preference: Literal["auto", "exact", "evolutionary"] = "auto",
-    population_size: int = 100,
+    population_size: int = DEFAULT_POPULATION_SIZE,
     generations: int | None = None,
     seed: int = 0,
     archive_limit: int = 200,
     max_repairs: int = 3,
+    problem_kind: Literal["linear", "nonlinear", "pareto", "unknown"] = "unknown",
 ) -> dict[str, Any]:
-    """Start one persistent MAPLE problem; omitted generations use lanchou Settings (default 100)."""
+    """Prepare one plan. Set problem_kind for the strategy card: linear for a single linear objective
+    with linear constraints, nonlinear for a single non-linear or black-box objective, pareto
+    for separate trade-offs, unknown if unclear. Always call liveopt_wait once, also while awaiting_confirmation.
+    The web user confirms the actual route and budget. No text confirmation is needed.
+    """
 
     return get_service().submit_start(
         problem=problem,
@@ -48,6 +58,7 @@ def liveopt_start(
         task_id=task_id,
         session_id=session_id,
         solver_preference=solver_preference,
+        problem_kind=problem_kind,
         population_size=population_size,
         generations=generations,
         seed=seed,
@@ -109,11 +120,19 @@ def liveopt_update(
     session_id: str,
     update: str,
     update_id: str | None = None,
+    generations: int | None = None,
+    problem_kind: Literal["linear", "nonlinear", "pareto", "unknown"] = "unknown",
+    solver_preference: Literal["auto", "exact", "evolutionary"] | None = None,
+    population_size: int | None = None,
 ) -> dict[str, Any]:
-    """Apply one natural-language update to an existing accepted LiveOpt state."""
+    """Prepare an update. Supply problem_kind when the objective or constraint structure changes.
+    Only supply solver_preference, population_size or generations when requested, else reuse prior settings.
+    The web user confirms the route and budget. Call liveopt_wait once.
+    """
 
     return get_service().submit_update(
-        session_id=session_id, update=update, update_id=update_id
+        session_id=session_id, update=update, update_id=update_id, generations=generations,
+        problem_kind=problem_kind, solver_preference=solver_preference, population_size=population_size,
     )
 
 
@@ -139,7 +158,9 @@ def liveopt_inspect(
     view: str = "summary",
     turn: int | None = None,
 ) -> dict[str, Any]:
-    """Inspect a job, accepted state, Workbench, artifact list, or one turn trace."""
+    """Inspect a job, accepted state, Workbench, artifact list, or one turn trace.
+    session_id is a LiveOpt session returned by liveopt_start, not a prepared_data_id: the cells of
+    prepared data are already in prepare's schema_preview (small tables in full)."""
 
     return get_service().inspect(
         session_id=session_id, job_id=job_id, view=view, turn=turn
@@ -153,7 +174,14 @@ def liveopt_wait(
 ) -> dict[str, Any]:
     """Wait silently for one LiveOpt job while the dedicated UI shows live progress."""
 
-    return get_service().wait_for_job(job_id, timeout_seconds=timeout_seconds)
+    job = get_service().wait_for_job(job_id, timeout_seconds=timeout_seconds)
+    # Never echo the whole uploaded workbook or internal worker paths to the model.
+    payload = {key: value for key, value in job.items() if key not in {"request", "owner"}}
+    if payload.get("error"):
+        payload["error"] = {k: v for k, v in payload["error"].items() if k != "traceback"}
+    if payload.get("status") == "cancelled":
+        payload["message"] = "The strategy was not confirmed. No run was started. Do not retry or export."
+    return payload
 
 
 @server.tool()
@@ -167,6 +195,8 @@ def liveopt_export(session_id: str, result_labels: dict[str, str] | None = None)
         "session_id": exported["session_id"],
         "turn": exported["turn"],
         "objective_names": exported["objective_names"],
+        "objective_ranges": exported["objective_ranges"],
+        "solver_info": exported["solver_info"],
         "solution_count": exported["solution_count"],
         "population_count": exported["population_count"],
         "downloads": exported["downloads"],

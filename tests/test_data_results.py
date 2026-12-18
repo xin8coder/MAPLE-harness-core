@@ -478,7 +478,7 @@ def test_browser_api_serves_settings_and_solution_timeline(
         base = f"http://127.0.0.1:{server.server_port}"
         with urllib.request.urlopen(f"{base}/settings", timeout=2) as response:
             settings = json.loads(response.read())
-        assert settings["generations"] == 100
+        assert settings["generations"] == 1200
         assert settings["theme"] == "light"
 
         request = urllib.request.Request(

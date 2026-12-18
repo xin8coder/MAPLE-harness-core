@@ -4,7 +4,50 @@
     value && typeof value === "object" && !Array.isArray(value);
 
   function presentSolution(raw = {}) {
+    // Some generated packing schedules use elapsed *_time instead of *_hour.
+    // Accept that alias only when the elapsed-hour fields agree with the schema.
+    if (Array.isArray(raw.orders) && !raw.order_plan && raw.orders.length &&
+        raw.orders.every(r => record(r) && r.order_id != null && r.crew_id != null &&
+          [r.start_time,r.pack_finish_time,r.arrival_time,r.lateness_hours].every(Number.isFinite) &&
+          r.start_time <= r.pack_finish_time && r.pack_finish_time <= r.arrival_time &&
+          r.start_hour == null && r.finish_hour == null)) {
+      raw = { ...raw, orders: raw.orders.map(({ start_time, pack_finish_time, arrival_time, crew_id, zone_id, box_count, ...row }) => ({
+        ...row, start_hour: start_time, finish_hour: pack_finish_time, arrival_hour: arrival_time,
+        team: crew_id, warehouse: zone_id, cartons: box_count,
+      })) }
+    }
     const result = { ...raw };
+    // A style-level production plan carries the same timing and quantity data
+    // as an order plan. Keep the solver payload intact for raw downloads.
+    if (raw.order_plan == null && raw.outsourced == null &&
+        Number.isFinite(raw.total_outsource_qty) && Array.isArray(raw.style_plans) &&
+        raw.style_plans.length && raw.style_plans.every(row => record(row) &&
+          row.style_id != null && row.line_id != null &&
+          [row.start_hour, row.finish_hour, row.overdue_hours, row.inhouse_qty,
+            row.outsource_qty, row.ship_deadline_hour, row.outsource_cost].every(Number.isFinite) &&
+          row.start_hour <= row.finish_hour)) {
+      result.order_plan = raw.style_plans.map(({style_id, style_name, line_id,
+        inhouse_qty, outsource_qty, overdue_hours, ship_deadline_hour, outsource_cost, ...row}) => ({
+          ...row, order_id: style_id, style: style_name, team: line_id, in_house: inhouse_qty,
+          outsourced: outsource_qty, late_hours: overdue_hours, due_hour: ship_deadline_hour,
+          premium: outsource_cost,
+      }))
+      result.outsourced = raw.total_outsource_qty
+      delete result.style_plans
+      delete result.total_outsource_qty
+    }
+    if (!raw.worker_shifts && !raw.teams && Array.isArray(raw.crews) &&
+        raw.crews.every(r => r?.crew_id != null && Number.isFinite(r.worker_count))) {
+      result.worker_shifts = raw.crews.map(({crew_id, worker_count, ...row}) =>
+        ({...row, team:crew_id, workers:worker_count}))
+      delete result.crews
+    }
+    if (!raw.warehouse_plan && !raw.zones && !raw.warehouses && Array.isArray(raw.warehouse_zones) &&
+        raw.warehouse_zones.every(r => r?.zone_id != null && Number.isFinite(r.capacity_boxes) && Number.isFinite(r.used_boxes))) {
+      result.warehouse_plan = raw.warehouse_zones.map(({zone_id, capacity_boxes, used_boxes, ...row}) =>
+        ({...row, warehouse:zone_id, capacity:capacity_boxes, used:used_boxes}))
+      delete result.warehouse_zones
+    }
     // Preserve original downloads. These aliases only adapt explicit result
     // fields for the charts; no schedules or business values are inferred.
     if (

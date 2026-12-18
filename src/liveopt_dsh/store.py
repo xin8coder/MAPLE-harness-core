@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,17 @@ from .serialization import json_safe
 
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def owner_stamp(pid: int | None = None) -> str:
+    # Multiple MCP sidecars can share an account; a new chat must not interrupt
+    # jobs still owned by another process. Include start ticks to handle PID reuse.
+    pid = os.getpid() if pid is None else pid
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return "" if fields[0] == "Z" else f"{pid}:{fields[19]}"
+    except (OSError, IndexError):
+        return ""
 
 
 class StateStore:
@@ -29,6 +41,25 @@ class StateStore:
 
     def session_exists(self, session_id: str) -> bool:
         return self.snapshot_path(session_id).exists()
+
+    @contextmanager
+    def session_writer(self, session_id: str):
+        # One chat can be opened by independent MCP processes. Only hold this
+        # lock during computation/commit, never while a human is deciding.
+        directory = self.root / "locks"
+        directory.mkdir(exist_ok=True)
+        with (directory / f"{_checked_id(session_id)}.lock").open("a+b") as handle:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except (BlockingIOError, PermissionError) as exc:
+                raise RuntimeError("Another window is solving this plan. Wait for its result before retrying.") from exc
+            yield
 
     def snapshot_path(self, session_id: str) -> Path:
         return self._session_dir(session_id) / "snapshot.json"
@@ -149,7 +180,22 @@ class StateStore:
     def save_job(self, job_id: str, record: dict[str, Any]) -> Path:
         path = self.jobs_dir / f"{_checked_id(job_id)}.json"
         _atomic_json(path, record)
+        self.save_progress(job_id, record)
         return path
+
+    def save_progress(self, job_id: str, record: dict[str, Any]) -> None:
+        # Frequent progress polls must never copy large user workbooks.
+        summary = {key: record.get(key) for key in (
+            "job_id", "session_id", "status", "phase", "progress", "created_at",
+            "started_at", "finished_at", "updated_at",
+        )}
+        _atomic_json(self.jobs_dir / f"{_checked_id(job_id)}.progress", summary)
+
+    def load_progress(self, job_id: str) -> dict[str, Any]:
+        try:
+            return _read_json(self.jobs_dir / f"{_checked_id(job_id)}.progress")
+        except (FileNotFoundError, ValueError):
+            return self.load_job(job_id)
 
     def load_job(self, job_id: str) -> dict[str, Any]:
         path = self.jobs_dir / f"{_checked_id(job_id)}.json"
@@ -160,8 +206,19 @@ class StateStore:
     def recover_interrupted_jobs(self) -> int:
         count = 0
         for path in self.jobs_dir.glob("*.json"):
-            record = _read_json(path)
-            if record.get("status") not in {"queued", "running"}:
+            try:
+                if path.with_suffix(".progress").is_file():
+                    compact = self.load_progress(path.stem)
+                    if compact.get("status") not in {"queued", "running", "awaiting_confirmation"}:
+                        continue
+                record = _read_json(path)
+            except (OSError, ValueError, KeyError):
+                # A damaged historical record must not prevent other jobs recovering.
+                continue
+            if record.get("status") not in {"queued", "running", "awaiting_confirmation"}:
+                continue
+            owner = str(record.get("owner", ""))
+            if re.fullmatch(r"[0-9]+:[0-9]+", owner) and owner_stamp(int(owner.split(":")[0])) == owner:
                 continue
             record["status"] = "interrupted"
             record["finished_at"] = time.time()
@@ -169,7 +226,7 @@ class StateStore:
                 "type": "SidecarRestarted",
                 "message": "The sidecar stopped before this job committed. Resubmit the same session/update id; provider cache entries are reusable.",
             }
-            _atomic_json(path, record)
+            self.save_job(path.stem, record)
             count += 1
         return count
 

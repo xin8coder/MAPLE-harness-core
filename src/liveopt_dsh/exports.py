@@ -8,6 +8,7 @@ import json
 import zipfile
 from typing import Any
 
+from .business import display_candidate, display_history, snapshot_info
 from .serialization import candidate_summary, evolution_from_record, json_safe
 from .store import StateStore
 from .localization import display_label, localize_value, _label
@@ -28,8 +29,9 @@ def export_session(store: StateStore, session_id: str, result_labels: dict[str, 
             default=0,
         )
         objective_names = [f"objective {index + 1}" for index in range(objective_count)]
-    candidates = _candidate_rows(result, objective_names)
-    population = _population_rows(result, objective_names)
+    info = snapshot_info(snapshot)
+    candidates = _candidate_rows(result, objective_names, info)
+    population = _population_rows(result, objective_names, info)
     history = _history_rows(store, snapshot, objective_names)
     turn = int(snapshot.get("turn") or 0)
     localization = (snapshot.get("public_context") or {}).get("localization") or {}
@@ -80,10 +82,12 @@ def export_session(store: StateStore, session_id: str, result_labels: dict[str, 
             "turn": turn,
             "solver_preference": snapshot.get("solver_preference", "auto"),
             "objective_names": objective_names,
+            "solver_info": info,
+            "objective_directions": info["objective_directions"],
         },
-        "best": candidate_summary(result.best),
-        "solution_set": [candidate_summary(item) for item in result.archive],
-        "final_population": [candidate_summary(item) for item in result.population],
+        "best": display_candidate(result.best, info),
+        "solution_set": [display_candidate(item, info) for item in result.archive],
+        "final_population": [display_candidate(item, info) for item in result.population],
         "iteration_history": history,
         "localization": localization,
         "unmapped_result_fields": unmapped if localization else [],
@@ -143,10 +147,19 @@ def export_session(store: StateStore, session_id: str, result_labels: dict[str, 
     preview_keys = ["solution_index", "source", "feasible", "scalar"] + list(
         dict.fromkeys(objective_keys)
     )
+    ranges = []
+    for i in range(len(objective_names)):
+        key = f"objective_{_objective_column(objective_names, i)}"
+        values = [row[key] for row in candidates if row.get("feasible") and row.get("is_pareto")
+                  and isinstance(row.get(key), (float, int))]
+        ranges.append([min(values), max(values)] if values else None)
     response = {
         "session_id": session_id,
+        "objective_ranges": ranges,
         "turn": turn,
         "objective_names": [display_label(name, localization) for name in objective_names],
+        "solver_info": info,
+        "objective_directions": info["objective_directions"],
         "localization": localization,
         "unmapped_result_fields": unmapped if localization else [],
         "solution_count": len(result.archive),
@@ -174,7 +187,7 @@ def export_session(store: StateStore, session_id: str, result_labels: dict[str, 
     return response
 
 
-def _candidate_rows(result: Any, objective_names: list[str]) -> list[dict[str, Any]]:
+def _candidate_rows(result: Any, objective_names: list[str], info=None) -> list[dict[str, Any]]:
     candidates = [("best", result.best)] + [
         ("archive", candidate) for candidate in result.archive
     ]
@@ -189,7 +202,7 @@ def _candidate_rows(result: Any, objective_names: list[str]) -> list[dict[str, A
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for source, candidate in candidates:
-        summary = candidate_summary(candidate) or {}
+        summary = display_candidate(candidate, info or {}) or {}
         identity = json.dumps(summary.get("genome"), sort_keys=True, ensure_ascii=False)
         if identity in seen:
             continue
@@ -203,8 +216,7 @@ def _candidate_rows(result: Any, objective_names: list[str]) -> list[dict[str, A
         }
         objectives = list(summary.get("objectives") or [])
         for index, value in enumerate(objectives):
-            raw_name = objective_names[index] if index < len(objective_names) else "objective"
-            row[f"objective_{_column_name(raw_name, index)}"] = value
+            row[f"objective_{_objective_column(objective_names, index)}"] = value
         row["solution_json"] = json.dumps(
             summary.get("solution") or {}, ensure_ascii=False, sort_keys=True
         )
@@ -218,7 +230,7 @@ def _candidate_rows(result: Any, objective_names: list[str]) -> list[dict[str, A
     return rows
 
 
-def _population_rows(result: Any, objective_names: list[str]) -> list[dict[str, Any]]:
+def _population_rows(result: Any, objective_names: list[str], info=None) -> list[dict[str, Any]]:
     pareto_genomes = {
         json.dumps(
             (candidate_summary(candidate) or {}).get("genome"),
@@ -229,7 +241,7 @@ def _population_rows(result: Any, objective_names: list[str]) -> list[dict[str, 
     }
     rows: list[dict[str, Any]] = []
     for index, candidate in enumerate(result.population):
-        summary = candidate_summary(candidate) or {}
+        summary = display_candidate(candidate, info or {}) or {}
         identity = json.dumps(summary.get("genome"), sort_keys=True, ensure_ascii=False)
         row: dict[str, Any] = {
             "solution_index": index,
@@ -241,12 +253,7 @@ def _population_rows(result: Any, objective_names: list[str]) -> list[dict[str, 
         }
         objectives = list(summary.get("objectives") or [])
         for objective_index, value in enumerate(objectives):
-            raw_name = (
-                objective_names[objective_index]
-                if objective_index < len(objective_names)
-                else "objective"
-            )
-            row[f"objective_{_column_name(raw_name, objective_index)}"] = value
+            row[f"objective_{_objective_column(objective_names, objective_index)}"] = value
         row["solution_json"] = json.dumps(
             summary.get("solution") or {}, ensure_ascii=False, sort_keys=True
         )
@@ -269,9 +276,10 @@ def _history_rows(
             event = store.load_event(snapshot["session_id"], turn)
         except KeyError:
             event = {}
+        turn_names = (event.get("accepted") or {}).get("objective_names") or objective_names
         history = list(event.get("history") or [])
-        if turn == final_turn and not history:
-            history = list((snapshot.get("result") or {}).get("history") or [])
+        if turn == final_turn and (not history or not event.get("solver_info")):
+            history = display_history(history or (snapshot.get("result") or {}).get("history") or [], snapshot_info(snapshot))
         update_id = event.get("update_id") or ("t000" if turn == 0 else f"t{turn:03d}")
         for item in history:
             if not isinstance(item, dict):
@@ -289,8 +297,7 @@ def _history_rows(
             for prefix in ("objective_min", "objective_mean", "objective_max"):
                 values = list(item.get(prefix) or [])
                 for index, value in enumerate(values):
-                    name = objective_names[index] if index < len(objective_names) else "objective"
-                    known[f"{prefix}_{_column_name(name, index)}"] = value
+                    known[f"{prefix}_{_objective_column(turn_names, index)}"] = value
             extra = {
                 key: value
                 for key, value in item.items()
@@ -332,7 +339,7 @@ def _objective_series(
     selected = [row for row in history if int(row.get("turn") or 0) == int(turn)]
     series: list[dict[str, Any]] = []
     for index, raw_name in enumerate(objective_names or ["objective"]):
-        suffix = _column_name(raw_name, index)
+        suffix = _objective_column(objective_names, index)
         minimum_key = f"objective_min_{suffix}"
         mean_key = f"objective_mean_{suffix}"
         maximum_key = f"objective_max_{suffix}"
@@ -363,6 +370,13 @@ def _csv_bytes(rows: list[dict[str, Any]]) -> bytes:
         writer.writeheader()
         writer.writerows(rows)
     return output.getvalue().encode("utf-8-sig")
+
+
+def _objective_column(names, index):
+    name = _column_name(names[index], index) if index < len(names) else str(index + 1)
+    if any(_column_name(other, i) == name for i, other in enumerate(names) if i != index):
+        return f"{name}__{index + 1}"
+    return name
 
 
 def _column_name(value: str, index: int) -> str:

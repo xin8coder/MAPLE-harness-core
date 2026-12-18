@@ -1,0 +1,19 @@
+[Unit]
+Description=MAPLE public demo: daily-capped preset-key model proxy for capped guest accounts
+PartOf=maple-public.target
+After=maple-public-llm.service
+Wants=maple-public-llm.service
+
+[Service]
+Environment=MAPLE_PUBLIC_ROOT=%h/maple-public
+Type=simple
+Environment=MAPLE_LLM_DAILY_CAP=1500
+ExecStart=/usr/bin/python3 -I %h/maple-harness-core/deploy/accounts/llm-cap.py
+StandardOutput=append:%h/maple-public/logs/llm-capped.log
+StandardError=append:%h/maple-public/logs/llm-capped.log
+Restart=always
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=maple-public.target

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import mimetypes
 import os
@@ -23,6 +24,8 @@ from .exports import export_session
 from .explorer import solution_options, save_preference
 from .solutions import list_solution_sessions, solution_timeline
 from .store import StateStore
+from .strategy import submit_decision
+from .trials import Trials
 
 
 _JOB_PATH = re.compile(r"^/jobs/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$")
@@ -83,6 +86,8 @@ def make_handler(
         else None
     )
 
+    trials = Trials(store.root)
+
     class LiveOptWebHandler(BaseHTTPRequestHandler):
         server_version = "LiveOptProgress/1.0"
 
@@ -92,6 +97,25 @@ def make_handler(
             query = parse_qs(request_url.query)
             if path == "/health":
                 self._json({"status": "ok"})
+                return
+            if path in (
+                "/examples/redispatch-zh.xlsx", "/examples/redispatch-en.xlsx",
+                "/examples/industry-opening-zh.xlsx", "/examples/industry-opening-en.xlsx",
+                "/examples/industry-coffee-zh.xlsx", "/examples/industry-coffee-en.xlsx",
+                "/examples/industry-hall-zh.xlsx", "/examples/industry-hall-en.xlsx",
+            ):
+                asset = Path(__file__).parent / "assets" / path.rsplit("/", 1)[1]
+                if not asset.is_file():
+                    self._json({"error": "example not found"}, status=404)
+                    return
+                data = asset.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "private, no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if path == "/explorer" or path.startswith("/explorer/"):
                 if path == "/explorer":
@@ -114,11 +138,45 @@ def make_handler(
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            match = _PREFERENCE_PATH.fullmatch(path)
+            if match:
+                session = match[1]
+                source = trials.lookup(store, session)
+                try:
+                    turn = int(query.get("turn", ["-1"])[0])
+                    if not 0 <= turn <= 10**7:
+                        raise ValueError
+                    preferred = source.resolve_artifact(f"sessions/{session}/preferences/t{turn:03d}.json")
+                    self._json({"preference": json.loads(preferred.read_bytes())})
+                except FileNotFoundError:
+                    self._json({"preference": None})
+                except ValueError:
+                    self._json({"error": "invalid turn"}, status=400)
+                return
             match = _OPTIONS_PATH.fullmatch(path)
             if match:
                 try:
                     requested = query.get("turn", [None])[0]
-                    payload = solution_options(store, match.group(1), int(requested) if requested is not None else None)
+                    source = trials.lookup(store,match.group(1))
+                    if query.get("view")==["front"]:
+                        turn = int(requested or 0)
+                        path = source.snapshot_path(match.group(1)).parent / "fronts" / f"{turn}.json"
+                        key = None
+                        if path.is_file():
+                            key = json.loads(path.read_bytes()).get("job_id")
+                            if key and source is trials.store:
+                                key = "trial-"+key
+                        self._json({"job_id":key})
+                        return
+                    payload = solution_options(source, match.group(1), int(requested) if requested is not None else None)
+                    path = source.snapshot_path(match.group(1)).parent / "fronts" / f"{int(payload['turn'])}.json"
+                    if path.is_file():
+                        try:
+                            history = json.loads(path.read_bytes())
+                            if history.get("statistic") == "population_mean":
+                                payload["bands"] = history.get("bands",[])
+                        except (OSError, ValueError):
+                            pass
                 except KeyError:
                     self._json({"error": "session or turn not found"}, status=404)
                     return
@@ -168,11 +226,47 @@ def make_handler(
                 return
             match = _JOB_PATH.fullmatch(path)
             if match:
+                key = match.group(1)
+                trial = re.fullmatch(r"trial-([0-9a-f]{16})",key)
+                source = trials.store if trial else store
+                job_id = trial[1] if trial else key
                 try:
-                    payload = store.load_job(match.group(1))
+                    payload = source.load_progress(job_id) if query.get("view") == ["front"] else source.load_job(job_id)
                 except KeyError:
                     self._json({"error": "job not found"}, status=404)
                     return
+                if query.get("view") == ["front"]:
+                    # A byte cursor follows only completely written JSON lines.
+                    # No workbooks, prompts, generated code or genomes on this path.
+                    payload = {k:payload.get(k) for k in ("session_id","phase","progress","status","started_at","created_at","finished_at")}
+                    payload["job_id"] = key
+                    frames = []
+                    more = False
+                    try:
+                        cursor = int(query.get("after", ["0"])[0])
+                        if not 0 <= cursor <= 64*1024*1024:
+                            raise ValueError
+                        with (source.jobs_dir / (job_id+".frames")).open("rb") as f:
+                            if cursor > 0:
+                                f.seek(cursor-1)
+                                if f.read(1) != b"\n":
+                                    raise ValueError
+                            start_cursor = cursor
+                            for _ in range(128):
+                                row = f.readline(2 * 1024 * 1024)
+                                if not row.endswith(b"\n"):
+                                    break
+                                frames.append(json.loads(row))
+                                cursor = f.tell()
+                                if cursor - start_cursor >= 256 * 1024:
+                                    break
+                            more = f.tell() == cursor and bool(f.read(1))
+                    except FileNotFoundError:
+                        cursor = 0
+                    except ValueError:
+                        self._json({"error":"invalid cursor"},status=400)
+                        return
+                    payload.update(frames=frames, cursor=cursor, has_more=more)
                 started = payload.get("started_at") or payload.get("created_at") or time.time()
                 stopped = payload.get("finished_at") or time.time()
                 payload["elapsed_seconds"] = round(
@@ -191,13 +285,34 @@ def make_handler(
                         if requested_turn is not None
                         else int(snapshot.get("turn") or 0)
                     )
+                    if not 0 <= turn <= int(snapshot.get("turn") or 0):
+                        raise ValueError("invalid turn")
                     artifact = store.resolve_artifact(
                         f"sessions/{session_id}/exports/t{turn:03d}/ui_result.json"
                     )
                     payload = json.loads(artifact.read_text(encoding="utf-8"))
+                except ValueError:
+                    self._json({"error": "invalid turn or result"}, status=400)
+                    return
                 except FileNotFoundError:
                     try:
-                        payload = export_session(store, session_id)
+                        if turn == int(snapshot.get("turn") or 0):
+                            payload = export_session(store, session_id)
+                        else:
+                            # Never substitute a later plan for an old request.
+                            options = solution_options(store, session_id, turn)
+                            points = [{"objectives": row["objectives"], "feasible": row["feasible"],
+                                       "is_pareto": row["pareto"]} for row in options["candidates"]]
+                            payload = {
+                                "session_id": session_id, "turn": turn,
+                                "objective_names": options["objective_names"],
+                                "objective_directions": options["objective_directions"],
+                                "solver_info": options["solver_info"],
+                                "solution_count": options["counts"]["pareto"],
+                                "population_preview": points[:1000],
+                                "pareto_preview": [row for row in points if row["is_pareto"]][:500],
+                                "downloads": [], "coverage": options["coverage"],
+                            }
                     except KeyError:
                         self._json({"error": "session not found"}, status=404)
                         return
@@ -263,6 +378,39 @@ def make_handler(
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib handler contract
             parsed = urlsplit(self.path)
+            match = re.fullmatch(r"/jobs/([0-9a-f]{16})/strategy", parsed.path)
+            if match:
+                try:
+                    size = int(self.headers.get("Content-Length") or "0")
+                    if (not 0 < size <= 1024 or self.headers.get_content_type() != "application/json"
+                            or self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}):
+                        raise ValueError("Invalid solver confirmation")
+                    body = json.loads(self.rfile.read(size))
+                    self._json(submit_decision(store, match[1], body), status=202)
+                except KeyError:
+                    self._json({"error": "Job not found"}, status=404)
+                except (TypeError, ValueError) as exc:
+                    self._json({"error": str(exc)}, status=400)
+                except RuntimeError as exc:
+                    self._json({"error": str(exc)}, status=409)
+                return
+            if parsed.path in ("/fashion-trial", "/finance-trial", "/redispatch-trial"):
+                try:
+                    n=int(self.headers.get("Content-Length") or 0)
+                    if not (0<n<=256) or self.headers.get_content_type() != "application/json":
+                        raise ValueError
+                    body=json.loads(self.rfile.read(n))
+                    if not isinstance(body,dict):
+                        raise ValueError
+                    if parsed.path == "/redispatch-trial":
+                        self._json(trials.submit_dispatch(body), status=202)
+                    else:
+                        self._json(trials.submit(body,finance=parsed.path=="/finance-trial"),status=202)
+                except ValueError:
+                    self._json({"error":"invalid parameters"},status=400)
+                except RuntimeError:
+                    self._json({"error":"trial in progress"},status=409)
+                return
             match = _PREFERENCE_PATH.fullmatch(parsed.path)
             if match:
                 try:
@@ -274,7 +422,7 @@ def make_handler(
                     payload = json.loads(self.rfile.read(size))
                     if not isinstance(payload, dict):
                         raise ValueError("preference must be an object")
-                    saved = save_preference(store, match.group(1), payload.get("turn"), str(payload.get("candidate_id") or ""))
+                    saved = save_preference(trials.lookup(store,match.group(1)), match.group(1), payload.get("turn"), str(payload.get("candidate_id") or ""))
                 except KeyError:
                     self._json({"error": "session, turn or candidate not found"}, status=404)
                     return
@@ -386,8 +534,12 @@ def make_handler(
             return
 
         def _json(self, payload: dict[str, object], *, status: int = 200) -> None:
-            encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            encoded = json.dumps(payload, ensure_ascii=False,separators=(",",":")).encode("utf-8")
             self.send_response(status)
+            if len(encoded)>1024 and "gzip" in [s.strip() for s in self.headers.get("Accept-Encoding","").split(",")]:
+                encoded=gzip.compress(encoded,compresslevel=2)
+                self.send_header("Content-Encoding","gzip")
+                self.send_header("Vary","Accept-Encoding")
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(encoded)))
             self.send_header("Cache-Control", "no-store")

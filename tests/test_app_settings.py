@@ -33,9 +33,9 @@ CONTEXT = {
 }
 
 
-def test_application_settings_default_to_ten_and_store_owner_only(tmp_path: Path):
+def test_application_settings_default_to_1200_and_store_owner_only(tmp_path: Path):
     state = tmp_path / "state"
-    assert load_application_settings(state)["generations"] == 100
+    assert load_application_settings(state)["generations"] == 1200
     saved = save_application_settings(state, generations=7)
     assert saved["generations"] == 7
     path = state / "application_settings.json"
